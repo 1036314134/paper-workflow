@@ -1,0 +1,152 @@
+"""Run with python -B 01-writing/scripts/test_writing_styles.py."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+SCRIPT = Path(__file__).resolve().with_name("writing_styles.py")
+RULE = dict(style="default", language="en", kind="empirical", section="introduction",
+            focus="开篇", rule="先交代评测目标。")
+
+
+class WritingStyleTests(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name)
+        self.home = self.root / "local"
+        self.library = self.home / "writing-styles.json"
+
+    def run_cli(self, *args, rows=None, code=0, home=None):
+        result = subprocess.run(
+            [sys.executable, "-B", str(SCRIPT), *args], cwd=self.root,
+            env=dict(os.environ, PAPER_WORKFLOW_HOME=str(home or self.home), PYTHONUTF8="1"),
+            input="" if rows is None else json.dumps(rows, ensure_ascii=False),
+            capture_output=True, encoding="utf-8")
+        self.assertEqual(result.returncode, code, (result.stdout, result.stderr))
+        return result.stdout
+
+    def resolve(self, language="en", kind="empirical", section="introduction", style=None, code=0):
+        args = ["resolve", "--language", language, "--kind", kind, "--section", section]
+        if style:
+            args.extend(["--style", style])
+        output = self.run_cli(*args, code=code)
+        if code == 0:
+            return json.loads(output)
+
+    def test_empty_library_and_preview_are_read_only(self):
+        self.assertEqual(json.loads(self.run_cli("list")), [])
+        self.assertEqual(self.resolve(), [])
+        self.run_cli("merge", rows=[RULE])
+        self.assertFalse(self.home.exists())
+
+    def test_saving_requires_the_complete_flag(self):
+        self.run_cli("merge", "--a", rows=[RULE], code=2)
+        self.assertFalse(self.home.exists())
+
+    def test_saving_twice_preserves_manual_preferences(self):
+        self.home.mkdir()
+        manual = self.home / "writing.md"
+        manual.write_text("每段围绕一个问题。", encoding="utf-8")
+        before = manual.read_bytes()
+        for _ in range(2):
+            self.run_cli("merge", "--apply", rows=[RULE])
+        self.assertTrue(self.library.is_file())
+        self.assertEqual(json.loads(self.run_cli("list")), [RULE])
+        self.assertEqual(manual.read_bytes(), before)
+
+    def test_scope_isolation(self):
+        self.run_cli("merge", "--apply", rows=[RULE])
+        self.assertEqual(self.resolve(), [RULE])
+        self.assertEqual(self.resolve(language="zh"), [])
+        self.assertEqual(self.resolve(kind="method"), [])
+        self.assertEqual(self.resolve(section="abstract"), [])
+        self.resolve(style="不存在", code=2)
+
+    def test_general_writing_needs_no_genre(self):
+        general = dict(RULE, kind="*", rule="用一句话提出研究问题。")
+        survey = dict(RULE, kind="review", rule="指出文献之间的分歧。")
+        synthesis = dict(survey, section="synthesis", rule="按主题对照证据。")
+        self.run_cli("merge", "--apply", rows=[RULE, general, survey, synthesis])
+        out = self.run_cli("resolve", "--language", "en", "--section", "introduction")
+        self.assertEqual(json.loads(out), [general])
+        self.assertEqual(self.resolve(kind="review"), [survey])
+        self.assertEqual(self.resolve(kind="review", section="synthesis"), [synthesis])
+        self.assertEqual(self.resolve(kind="method"), [general])
+
+    def test_retired_genre_is_preserved_but_never_generalized(self):
+        self.home.mkdir()
+        old = dict(RULE, kind="retired-topic")
+        self.library.write_text(json.dumps([old]), encoding="utf-8")
+        self.assertEqual(self.resolve(), [])
+        self.assertEqual(self.resolve(kind="*"), [])
+        self.run_cli("merge", "--apply", rows=[RULE])
+        self.assertEqual(json.loads(self.run_cli("list")), [old, RULE])
+        self.assertEqual(self.resolve(), [RULE])
+
+    def test_named_style_overrides_only_the_same_focus(self):
+        broad = dict(RULE, language="*", kind="*", section="*", rule="说明研究背景。")
+        other = dict(broad, focus="结尾", rule="说明适用范围。")
+        named = dict(RULE, style="实例引入", rule="用具体例子引出评测目标。")
+        self.run_cli("merge", "--apply", rows=[named, RULE, broad, other])
+        self.assertCountEqual(self.resolve(), [RULE, other])
+        self.assertCountEqual(self.resolve(style="实例引入"), [named, other])
+        self.assertCountEqual(self.resolve(language="zh"), [broad, other])
+        self.assertEqual(self.resolve(section="*", style="实例引入"), [broad, other])
+        self.assertEqual(self.resolve(kind="*"), [broad, other])
+
+    def test_conflict_rejects_entire_batch_until_exact_replacement(self):
+        self.run_cli("merge", "--apply", rows=[RULE])
+        before = self.library.read_bytes()
+        extra = dict(RULE, focus="过渡", rule="由任务引出比较条件。")
+        update = dict(RULE, rule="先说明比较对象。")
+        for conflict in (update, dict(update, replaces="已过时的要求。")):
+            self.run_cli("merge", "--apply", rows=[extra, conflict], code=2)
+            self.assertEqual(self.library.read_bytes(), before)
+        change = dict(update, replaces=RULE["rule"])
+        self.run_cli("merge", rows=[extra, change])
+        self.assertEqual(self.library.read_bytes(), before)
+        self.run_cli("merge", "--apply", rows=[extra, change])
+        self.assertCountEqual(json.loads(self.run_cli("list")), [extra, update])
+        self.assertNotIn("replaces", self.library.read_text(encoding="utf-8"))
+
+    def test_collision_in_one_batch_or_with_another_writer(self):
+        self.run_cli("merge", "--apply", rows=[RULE, dict(RULE, rule="其他写法。")], code=2)
+        self.assertFalse(self.library.exists())
+        staging = self.home / "writing-styles.json.tmp"
+        staging.write_bytes(b"busy")
+        self.run_cli("merge", "--apply", rows=[RULE], code=2)
+        self.assertFalse(self.library.exists())
+        self.assertEqual(staging.read_bytes(), b"busy")
+
+    def test_rejects_invalid_input(self):
+        for rows in ([], RULE, [dict(RULE, source="示例")], [dict(RULE, language="unknown")],
+                     [dict(RULE, kind="unknown")], [dict(RULE, section="unknown")],
+                     [dict(RULE, rule="https://example.invalid/paper")], [dict(RULE, rule="x" * 241)],
+                     [dict(RULE, rule="a\nb")], [dict(RULE, replaces="旧文")]):
+            with self.subTest(rows=rows):
+                self.run_cli("merge", "--apply", rows=rows, code=2)
+                self.assertFalse(self.library.exists())
+
+    def test_rejects_relative_and_in_package_homes(self):
+        self.run_cli("merge", "--apply", rows=[RULE], home="relative", code=2)
+        self.assertFalse((self.root / "relative").exists())
+        self.run_cli("list", home=SCRIPT.parent, code=2)
+        (self.root / ".git").mkdir()
+        self.run_cli("merge", "--apply", rows=[RULE], code=2)
+        self.assertFalse(self.home.exists())
+
+    def test_malformed_library_is_not_overwritten(self):
+        self.home.mkdir()
+        self.library.write_bytes(b"[{")
+        self.run_cli("list", code=2)
+        self.run_cli("merge", "--apply", rows=[RULE], code=2)
+        self.assertEqual(self.library.read_bytes(), b"[{")
+
+
+if __name__ == "__main__":
+    unittest.main()
