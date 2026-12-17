@@ -7,11 +7,13 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 from xml.dom import minidom
 from xml.sax.saxutils import escape
 import zipfile
 
 import native_objects as n
+import audit_pptx_style as audit
 
 PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jCXkAAAAASUVORK5CYII=')
 SVG = b'<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><path d="M0 0H8V8Z"/></svg>'
@@ -220,6 +222,60 @@ class NativeObjectsTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(failure, 2)
         self.assertEqual(self.source.read_bytes(), original)
+
+
+class StyleAuditTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / 'audit.pptx'
+        border = '<a:ln w="2540"><a:solidFill><a:srgbClr val="112233"/></a:solidFill></a:ln>'
+        self.nodes = ''.join(
+            shape(i + 2, f'node{i}', 'Label')
+            .replace('Arial', f'Family{i % 3}').replace('sz="1800"', f'sz="{900 + i * 100}"')
+            .replace('</p:spPr>', border + '</p:spPr>')
+            for i in range(8)
+        )
+        self.write_slide(self.nodes)
+
+    def write_slide(self, nodes):
+        with zipfile.ZipFile(self.path, 'w') as archive:
+            archive.writestr('ppt/presentation.xml', f'<p:presentation xmlns:p="{n.NS["p"]}"/>')
+            archive.writestr('ppt/slides/slide1.xml',
+                             f'<p:sld xmlns:p="{n.NS["p"]}" xmlns:a="{n.NS["a"]}">'
+                             f'<p:cSld><p:spTree>{nodes}</p:spTree></p:cSld></p:sld>')
+
+    def test_no_implicit_limits_for_default_draft_or_local_style(self):
+        spec = {'kind': 'concept', 'flow': 'vertical'}
+        with patch('figure_profiles.resolve', return_value={'visual': spec}):
+            for style in [None, spec, 'Local']:
+                with self.subTest(style=style):
+                    report = audit.audit_pptx(self.path, style=style)
+                    self.assertEqual(report['errors'], [])
+                    self.assertEqual(report['warnings'], [])
+                    self.assertEqual(len(report['non_math_font_families']), 3)
+                    self.assertEqual(len(report['base_font_sizes_pt']), 8)
+
+    def test_explicit_limits_and_declared_shape_are_independent(self):
+        for field, limit, expected in [('max_base_tiers', 4, 'font sizes'),
+                                       ('max_non_math_fonts', 1, 'font families'),
+                                       ('min_stroke_pt', 1, 'thin stroke')]:
+            with self.subTest(field=field):
+                warnings = audit.audit_pptx(self.path, **{field: limit})['warnings']
+                self.assertEqual(len(warnings), 1)
+                self.assertIn(expected, warnings[0])
+        warnings = audit.audit_pptx(self.path, style={'kind': 'concept', 'shape': 'ellipse'})['warnings']
+        self.assertEqual(len(warnings), 1)
+        self.assertIn('ellipse', warnings[0])
+
+    def test_resizing_and_possible_provenance_are_always_checked(self):
+        for tag in ('normAutofit', 'spAutoFit'):
+            with self.subTest(tag=tag):
+                nodes = self.nodes.replace('Label', 'seed 1', 1)
+                self.write_slide(nodes.replace('<a:bodyPr/>', f'<a:bodyPr><a:{tag}/></a:bodyPr>', 1))
+                report = audit.audit_pptx(self.path)
+                self.assertIn(tag, report['errors'][0])
+                self.assertIn('seed 1', report['warnings'][0])
 
 
 if __name__ == '__main__':

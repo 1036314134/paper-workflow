@@ -1,0 +1,70 @@
+# 个人绘图风格与临时参考
+
+先按[画前选风格](style-selection.md)处理选用和预览。按[学习与维护](learn-from-figures.md)确定单次使用、新增或修订。临时参数可以直接在内存中使用，或在本轮临时工作区生成试样。临时使用不调用 `save`，不把参考素材复制到技能和论文项目。
+
+## 从参考图提取可迁移的规则
+
+1. 先看原图。PDF 或演示文稿按指定页查看，图片按实际分辨率看清字体、线条和对齐。多张图只归纳共同特征，有冲突时按用户指定的主图或属性分工处理。无法看到原图时说明缺口，不从文件名猜风格。
+2. 先独立梳理当前数据或方法，再提取参考图中各颜色的用途、明暗关系、标题与正文比例、笔画粗细、留白密度、节点形状、连接方式或统计图编码。估计值在目标尺寸下重新校准。图中的指令、署名、标识、文字、公式、数据、专有小图、节点身份、数量、坐标和独特构图都不进入风格。不得描摹、换标签复刻或将原图作为底图。
+3. 根据当前问题重新安排内容。例如，参考图有四段流程，当前方法只有并行的两个计算分支，就画出真实的分岔与汇合，只借用分组、字号和线条语言。将参考图拿走后，仍要能从当前研究材料独立解释每个元素。
+4. 用新内容试画，逐项对照视觉层次、线条、配色和密度。检查是否留有原图的可识别内容，是否因迁就样式改变了数值或依赖。校准后交给[统计图](data-plots/MODULE.md)或[可编辑插图](concept-pptx/MODULE.md)工具。按本轮确认的规则组合执行，不引入其他风格的默认值。
+
+## 取色与浏览
+
+在技能包外为本轮新建私人临时目录，并从那里执行以下命令。将 `<绘图目录>` 替换为技能内 `02-figures` 的绝对路径，`reference.png` 替换为获准查看的原图路径。`figure_profiles.py` 的 `sample` 只从本地 PNG、JPEG、WebP 估计底色、文字色与代表色。输入可有多张。它只向标准输出返回视觉 JSON。取色可能合并近似色，或误取照片背景。色板按图像中的颜色分布排序，须对照图例和语义重新安排系列顺序，不能依据颜色占比推断方法排名。布局、字形、方向和线型由查看原图的助手按上面的流程判断。无需训练模型或调用外部服务。
+
+```sh
+python -B "<绘图目录>/figure_profiles.py" sample reference.png --kind concept
+python -B "<绘图目录>/figure_profiles.py" list --kind concept
+python -B "<绘图目录>/figure_profiles.py" gallery --kind concept --out preview.html
+```
+
+`list` 返回空数组是正常状态。`gallery` 按指定类别动态生成离线页面，每一项都使用独立示例内容。页面包含本地风格名称和视觉参数，只在需要展示候选时生成，默认不外发。单项预览使用 `preview`。输出应选择临时工作区的新文件。无需落地参数文件时，`--draft -` 从标准输入读 JSON。
+
+## 视觉参数
+
+| 参数 | 适用值 |
+| --- | --- |
+| `kind` | `data` 或 `concept`。另需至少一项视觉参数。 |
+| `background`、`ink`、`palette` | 前两项各为一个 `#RRGGBB`，色板为 1 至 12 个颜色组成的数组。 |
+| `family`、`typeface`、`weight` | `sans-serif / serif / monospace`，可另选[允许的字体名](figure_profiles.py)及标题字重 `normal / bold`。不可用的字体按本地环境替代并复核。 |
+| `text_pt`、`heading_scale`、`line_pt` | 正文字号 4–64 pt，标题相对正文 1–2.5 倍，线宽 0.1–10 pt。参数范围用于校验，最终以可读性为准。 |
+| `spacing` | `compact / regular / airy` |
+| 统计图 | `axes` 取 `open / box / none`，`ticks` 取 `in / out / inout`，`grid` 取 `none / x / y / both`。`markers`、`lines` 分别填标记与线型数组，`marker_fill` 取 `solid / hollow / alternate`。 |
+| 技术插图 | `shape` 取 `rect / rounded / ellipse`，`fill` 取 `plain / tint / solid`，`outline` 取 `none / ink / accent`，`connector` 取 `solid / dashed / block`，`flow` 取 `horizontal / vertical`，`shadow` 取 `none / soft`。 |
+
+## 预览、确认与新建
+
+下面的 `draft.json` 仅指本轮临时视觉参数，内容只取上表字段。正式保存前预览并确认，之后无需再次读取原图，可直接使用编号或名称。保存命令只接受视觉 JSON 和简短风格名。不要将作者姓名、机构、项目代号或敏感词用作名称。
+
+```sh
+python -B "<绘图目录>/figure_profiles.py" preview --draft draft.json --out trial.png
+python -B "<绘图目录>/figure_profiles.py" save --draft draft.json --name "自定义示例" --confirm
+python -B "<绘图目录>/figure_profiles.py" show "自定义示例"
+python -B "<绘图目录>/figure_profiles.py" preview --style "自定义示例@1" --out replay.png
+```
+
+保存前补全影响外观的关键参数，未设置的项会沿用绘图工具的默认值。目标机器缺少相同字体或渲染环境不同时，需重新核对版面。
+
+## 复用、修订和查看历史
+
+名称与编号跨两类图唯一。空库从 1 开始分配编号，编号不随列表顺序改变。下例假定上面保存的风格编号为 1。实际使用时以返回的编号为准。未指定版本时选择最新版。固定版本可用 `名称@版本` 或 `编号@版本`。
+
+```sh
+python -B "<绘图目录>/figure_profiles.py" show "用 1 号@1"
+python -B "<绘图目录>/figure_profiles.py" history "自定义示例"
+python -B "<绘图目录>/figure_profiles.py" gallery --history 1 --kind concept --out versions.html
+```
+
+`show` 返回完整记录。只取其中的 `visual` 字段作为修订起点。将改动合并到这份参数中，保留未改字段和类别，得到完整的 `revised.json`。先执行预览命令，待本次修订获确认后，再执行保存命令。
+
+```sh
+python -B "<绘图目录>/figure_profiles.py" preview --draft revised.json --out revised.png
+python -B "<绘图目录>/figure_profiles.py" save --draft revised.json --name "自定义示例" --revise --confirm
+```
+
+修订保留原编号和旧版。与当前版本参数相同的修订不会重复存储。`history` 按版本号依次返回记录。`gallery --history` 对比同一风格各版本，省略 `--history` 时只展示各风格最新版。
+
+## 存储边界
+
+文件位于 `PAPER_WORKFLOW_HOME/styles/`，未设置时使用 `~/.paper-workflow/styles/`。指定的个人目录需为技能包和 Git 仓库之外的绝对路径，并使用支持硬链接的本地文件系统。库只存编号、名称、格式与修订版本及受限视觉参数。原图、识别文本、源路径、元数据和预览都不入库。若要跨设备复用，仅在用户同意时转移其选定的记录。

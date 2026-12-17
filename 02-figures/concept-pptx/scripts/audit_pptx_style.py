@@ -1,15 +1,8 @@
 #!/usr/bin/env python3
-"""Audit an academic PPTX figure against universal and style-specific rules using Python's stdlib.
+"""Audit an academic PPTX figure using Python's standard library.
 
-Universal checks (always active across all styles):
-1. Forbidden text auto-shrinking (`a:normAutofit` / `a:spAutoFit`) [ERROR];
-2. Non-math font family cap: at most 2 distinct non-math font families across the entire figure [WARN];
-3. Forbidden cartoon/handwriting fonts (`Comic Sans MS`, etc.) [WARN];
-4. Font-size tier count (including inherited default 18 pt shape text) [WARN];
-5. Hairline borders (< 0.55 pt) [WARN];
-6. Slide-subtitle provenance boilerplate (`seed 42`, `test set`, etc.) [WARN].
-
-Optionally check a local concept style or a temporary visual JSON file.
+Flag automatic text or shape resizing and highlight possible provenance text.
+Apply visual checks only for explicit limits or declared concept style fields.
 """
 
 from __future__ import annotations
@@ -28,7 +21,6 @@ NS = {
     "p": "http://schemas.openxmlformats.org/presentationml/2006/main",
     "a": "http://schemas.openxmlformats.org/drawingml/2006/main",
 }
-FORBIDDEN_CARTOON_FONTS = {"Comic Sans MS", "Kristen ITC", "Chalkboard", "Bradley Hand ITC"}
 MATH_FONT_NAMES = {
     "cambria math",
     "latin modern math",
@@ -130,12 +122,13 @@ def _load_theme_helpers(zf: ZipFile):
 def audit_pptx(
     pptx_path: Path,
     style: str | dict | None = None,
-    max_base_tiers: int = 7,
-    max_non_math_fonts: int = 2,
-    min_stroke_pt: float = 0.55,
+    max_base_tiers: int | None = None,
+    max_non_math_fonts: int | None = None,
+    min_stroke_pt: float | None = None,
 ) -> dict:
     profile = visual(style, "concept")
-    label = "draft" if isinstance(style, dict) else style or "universal-only"
+    has_limits = any(limit is not None for limit in (max_base_tiers, max_non_math_fonts, min_stroke_pt))
+    label = "draft" if isinstance(style, dict) else style or ("custom-limits" if has_limits else "universal-only")
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -151,7 +144,6 @@ def audit_pptx(
         )
         autofit_shapes: list[str] = []
         shadow_shapes: list[str] = []
-        cartoon_font_shapes: list[str] = []
         subtitle_boilerplate: list[str] = []
         base_sizes_pt: Counter[float] = Counter()
         script_sizes_pt: Counter[float] = Counter()
@@ -182,7 +174,7 @@ def audit_pptx(
                     if prst is not None:
                         geom_counts[prst.get("prst", "unknown")] += 1
                     ln = sp_pr.find("a:ln", NS)
-                    if ln is not None and resolve_color(ln) is not None and ln.get("w"):
+                    if min_stroke_pt is not None and ln is not None and ln.get("w") and resolve_color(ln) is not None:
                         lw_pt = round(int(ln.get("w")) / 12700.0, 2)
                         if 0 < lw_pt < min_stroke_pt:
                             thin_strokes.append({"shape": f"{slide_name}:{sp_name}", "width_pt": lw_pt})
@@ -200,7 +192,6 @@ def audit_pptx(
                     fallback_sz = (
                         (def_rpr.get("sz") if def_rpr is not None and def_rpr.get("sz") else None)
                         or (end_rpr.get("sz") if end_rpr is not None and end_rpr.get("sz") else None)
-                        or "1800"
                     )
                     for r in p_el.findall("a:r", NS):
                         t_el = r.find("a:t", NS)
@@ -212,15 +203,12 @@ def audit_pptx(
                             continue
                         sz_raw = rpr.get("sz") or fallback_sz
                         baseline = int(rpr.get("baseline", "0"))
-                        sz_pt = round(int(sz_raw) / 100.0, 2)
-                        if baseline != 0:
-                            script_sizes_pt[sz_pt] += 1
-                        else:
-                            base_sizes_pt[sz_pt] += 1
+                        if sz_raw:
+                            sz_pt = round(int(sz_raw) / 100.0, 2)
+                            sizes = script_sizes_pt if baseline != 0 else base_sizes_pt
+                            sizes[sz_pt] += 1
                         lat = rpr.find("a:latin", NS)
                         tf = resolve_typeface(lat.get("typeface") if lat is not None else None)
-                        if tf in FORBIDDEN_CARTOON_FONTS:
-                            cartoon_font_shapes.append(f"{slide_name}:{sp_name}({tf})")
                         is_i = rpr.get("i") in ("1", "true")
                         has_math_italic_cp = any(0x1D434 <= ord(ch) <= 0x1D7FF for ch in txt)
                         if has_math_italic_cp:
@@ -247,38 +235,31 @@ def audit_pptx(
     # --- Universal checks (always active) ---
     if autofit_shapes:
         errors.append(
-            f"[universal] Forbidden text auto-shrinking (normAutofit/spAutoFit) on "
+            f"[universal] Automatic text or shape resizing (normAutofit/spAutoFit) on "
             f"{len(autofit_shapes)} shape(s): {autofit_shapes[:8]}"
-        )
-
-    if len(non_math_families) > max_non_math_fonts:
-        warnings.append(
-            f"[universal] Found {len(non_math_families)} non-math font families {dict(non_math_families.most_common())}; "
-            f"use at most {max_non_math_fonts} non-math fonts (1 unified font, or 1 headline font + 1 body font)."
-        )
-
-    if cartoon_font_shapes:
-        warnings.append(
-            f"[universal] Found forbidden cartoon/handwriting font on {len(cartoon_font_shapes)} run(s): "
-            f"{cartoon_font_shapes[:6]}; use the typeface defined by your selected style profile."
-        )
-
-    if len(base_sizes_pt) > max_base_tiers:
-        warnings.append(
-            f"[universal] Found {len(base_sizes_pt)} distinct non-script font sizes "
-            f"{sorted(base_sizes_pt.keys(), reverse=True)} pt; verify locked hierarchy (typically 3-6 base tiers)."
         )
 
     if subtitle_boilerplate:
         warnings.append(
-            f"[universal] Found slide-subtitle provenance text {subtitle_boilerplate[:4]}; "
-            f"move seed/split/metric boilerplate to LaTeX caption."
+            f"[universal] Possible provenance text {subtitle_boilerplate[:4]}. "
+            f"Check whether it belongs in the caption."
+        )
+
+    if max_non_math_fonts is not None and len(non_math_families) > max_non_math_fonts:
+        warnings.append(
+            f"Found {len(non_math_families)} non-math font families {dict(non_math_families.most_common())}. "
+            f"Requested maximum is {max_non_math_fonts}."
+        )
+
+    if max_base_tiers is not None and len(base_sizes_pt) > max_base_tiers:
+        warnings.append(
+            f"Found {len(base_sizes_pt)} distinct non-script font sizes "
+            f"{sorted(base_sizes_pt.keys(), reverse=True)} pt. Requested maximum is {max_base_tiers}."
         )
 
     if thin_strokes:
         warnings.append(
-            f"[universal] Found {len(thin_strokes)} thin stroke(s) (< {min_stroke_pt} pt), "
-            f"e.g. {thin_strokes[:5]}; ensure borders stay crisp at print scale."
+            f"Found {len(thin_strokes)} thin stroke(s) (< {min_stroke_pt} pt), e.g. {thin_strokes[:5]}."
         )
 
     if profile.get("shadow") == "none" and shadow_shapes:
@@ -312,6 +293,9 @@ def main() -> int:
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--style", help="Local name, number or name@revision")
     source.add_argument("--draft", help="Temporary JSON file or - for stdin")
+    parser.add_argument("--max-base-tiers", type=int, help="Warn above this count of non-script font sizes")
+    parser.add_argument("--max-non-math-fonts", type=int, help="Warn above this count of non-math font families")
+    parser.add_argument("--min-stroke-pt", type=float, help="Warn below this visible shape border width in points")
     parser.add_argument("--list-styles", action="store_true", help="List available style profiles and exit")
     parser.add_argument("--strict", action="store_true", help="Exit nonzero on errors")
     parser.add_argument("--json", type=Path, help="Optional path to save JSON report")
@@ -325,7 +309,13 @@ def main() -> int:
     if args.pptx is None:
         parser.error("Provide a PPTX file or --list-styles")
     try:
-        report = audit_pptx(args.pptx, style=draft(args.draft) if args.draft else args.style)
+        report = audit_pptx(
+            args.pptx,
+            style=draft(args.draft) if args.draft else args.style,
+            max_base_tiers=args.max_base_tiers,
+            max_non_math_fonts=args.max_non_math_fonts,
+            min_stroke_pt=args.min_stroke_pt,
+        )
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
     if args.json:
@@ -341,8 +331,6 @@ def main() -> int:
     print("  Typefaces:", report["typefaces"])
     print("  Text colors:", report["text_inks"])
     print("  Geometries:", report["preset_geometries"])
-    if not args.style and not args.draft:
-        print("  [INFO] Universal checks only. Use --style or --draft for additional checks.")
     for err in report["errors"]:
         print("  [ERROR]", err)
     for warn in report["warnings"]:

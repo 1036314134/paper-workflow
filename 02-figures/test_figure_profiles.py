@@ -41,6 +41,10 @@ class Figures(unittest.TestCase):
 
     def test_no_library_needed(self):
         self.assertEqual(json.loads(self.cli("list")), [])
+        self.cli("gallery", "--out", "empty.html")
+        empty = (self.work / "empty.html").read_text(encoding="utf-8")
+        self.assertIn("暂无匹配的风格", empty)
+        self.assertNotIn("<article>", empty)
         self.assertTrue(node_style()["text"])
         from figure_style import paper_context, series_styles
         with paper_context():
@@ -72,6 +76,7 @@ class Figures(unittest.TestCase):
         self.cli("preview", "--draft", "-", "--out", "before.png", spec=self.diagram)
         self.assertFalse(self.home.exists())
         self.cli("save", "--name", "样式甲", "--draft", "-", spec=self.diagram, ok=False)
+        self.cli("save", "--name", "样式甲", "--con", "--draft", "-", spec=self.diagram, ok=False)
         self.assertFalse(self.home.exists())
         self.cli("save", "--name", "样式甲", "--confirm", "--draft", "-", spec=self.diagram)
         self.cli("preview", "--style", "样式甲@1", "--out", "after.png")
@@ -97,13 +102,59 @@ class Figures(unittest.TestCase):
         self.assertEqual(node_style("1@1")["shape"], "ellipse")
         self.assertEqual(node_style("1")["shape"], "rounded")
 
+    def test_selector_and_history_gallery(self):
+        first = profiles.save(self.chart, "Plot A", confirmed=True)
+        revised = dict(self.chart, axes="box")
+        second = json.loads(self.cli("save", "--name", "plot a", "--confirm", "--revise",
+                                     "--draft", "-", spec=revised))
+        profiles.save(self.diagram, "Other", confirmed=True)
+        for selector in ("用 1 号", "请选择第１号！", "我选1", "Ｐｌｏｔ Ａ"):
+            self.assertEqual(profiles.resolve(selector), second)
+        self.assertEqual(json.loads(self.cli("show", "请选第１号＠１")), first)
+        self.assertEqual(json.loads(self.cli("history", "第１号")), [first, second])
+        self.assertEqual(json.loads(self.cli("list", "--kind", "data")), [second])
+        self.cli("gallery", "--history", "1号", "--kind", "concept", "--out", "choices.html", ok=False)
+        self.cli("gallery", "--history", "Plot A", "--kind", "data", "--out", "choices.html")
+        page = (self.work / "choices.html").read_text(encoding="utf-8")
+        self.assertLess(page.index("1@1"), page.index("1@2"))
+        self.assertEqual(page.count("data:image/png;base64,"), 2)
+        self.assertNotIn("Other", page)
+
+    def test_existing_catalog_names_and_order(self):
+        root = self.home / "styles"
+        root.mkdir(parents=True)
+        for number, name in enumerate(("Test A", "TestA", "用1号", "①"), start=1):
+            row = dict(schema=1, number=number, revision=1, name=name, visual=self.chart)
+            (root / f"{number}-1.json").write_text(json.dumps(row), encoding="utf-8")
+            self.assertEqual(profiles.resolve(name), row)
+        with self.assertRaises(ValueError):
+            profiles.resolve("TEST  A")
+        for version in range(2, 11):
+            profiles.save(dict(self.chart, text_pt=version + 4), "Test A", confirmed=True, revise=True)
+        self.assertEqual([r["revision"] for r in profiles.history("1")], list(range(1, 11)))
+        self.assertEqual(profiles.resolve("TestA")["revision"], 1)
+        self.assertEqual(profiles.resolve("１")["name"], "Test A")
+        self.assertEqual(profiles.save(self.diagram, "选择题", confirmed=True)["number"], 5)
+
+    def test_history_rejects_mismatched_revisions(self):
+        profiles.save(self.chart, "Plot", confirmed=True)
+        profiles.save(dict(self.chart, axes="box"), "Plot", confirmed=True, revise=True)
+        path = profiles.library() / "1-1.json"
+        row = json.loads(path.read_text(encoding="utf-8"))
+        for change in ({"name": "Other"}, {"visual": self.diagram}):
+            path.write_text(json.dumps({**row, **change}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                profiles.history("Plot")
+            with self.assertRaises(ValueError):
+                profiles.resolve("1@1")
+
     def test_unsafe_or_nonvisual_fields(self):
         for extra in [{"source_path":"x"}, {"notes":"x"}, {"label":"example"},
                       {"palette":["red"]}, {"grid":True}, {"text_pt":float("nan")},
                       {"text.usetex":True}, {"markers":["#"]}]:
             with self.assertRaises(ValueError):
                 profiles.save({**self.diagram, **extra}, "Test", confirmed=True)
-        for name in ["../bad", "12", "a@b", "x/y"]:
+        for name in ["../bad", "12", "a@b", "x/y", "用1号", "第２号"]:
             with self.assertRaises(ValueError):
                 profiles.save(self.diagram, name, confirmed=True)
         with self.assertRaises(ValueError):
@@ -114,6 +165,20 @@ class Figures(unittest.TestCase):
         with patch.dict(os.environ, PAPER_WORKFLOW_HOME=str(HERE)):
             with self.assertRaises(ValueError):
                 profiles.library()
+
+    def test_rejects_other_skills_and_git_worktrees(self):
+        for subdir, marker in (("skill", "SKILL.md"), ("repo", ".git"), ("checkout", ".git")):
+            parent = self.work / subdir
+            parent.mkdir()
+            if subdir == "repo":
+                (parent / marker).mkdir()
+            else:
+                (parent / marker).touch()
+            home = parent / "nested" / "preferences"
+            with patch.dict(os.environ, PAPER_WORKFLOW_HOME=str(home)):
+                with self.assertRaises(ValueError):
+                    profiles.save(self.chart, "Chart", confirmed=True)
+            self.assertFalse(home.exists())
 
     def test_gallery_is_filtered(self):
         profiles.save(self.diagram, "Diagram", confirmed=True)

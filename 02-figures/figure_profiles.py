@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import unicodedata
 from tempfile import NamedTemporaryFile
 
 SKILL = Path(__file__).resolve().parents[1]
@@ -78,7 +79,7 @@ def validate(spec: dict, kind: str | None = None) -> dict:
 
 
 def draft(path: str) -> dict:
-    data = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8-sig")
+    data = sys.stdin.buffer.read().decode("utf-8-sig") if path == "-" else Path(path).read_text(encoding="utf-8-sig")
     return validate(json.loads(data))
 
 
@@ -86,9 +87,12 @@ def library() -> Path:
     home = Path(os.environ.get("PAPER_WORKFLOW_HOME") or Path.home() / ".paper-workflow").expanduser()
     if not home.is_absolute():
         raise ValueError("PAPER_WORKFLOW_HOME must be an absolute, private directory")
+    home = home.resolve()
     root = (home / "styles").resolve()
-    if root.is_relative_to(SKILL):
-        raise ValueError("Keep the style library outside the installed skill")
+    if root.parent != home or root.name != "styles" or root.is_relative_to(SKILL):
+        raise ValueError("Keep styles in a separate directory outside the installed skill")
+    if any((p / "SKILL.md").is_file() or (p / ".git").exists() for p in (root, *root.parents)):
+        raise ValueError("Use a private directory outside installed skills and repositories")
     return root
 
 
@@ -96,6 +100,27 @@ def _name(name):
     if not isinstance(name, str) or not NAME.fullmatch(name) or name.isdecimal() or name != name.strip():
         raise ValueError("Use a short descriptive name, without paths, punctuation or a numeric-only ID")
     return name
+
+
+def _key(text):
+    return re.sub(r"[\s·]", "", unicodedata.normalize("NFKC", text)).casefold()
+
+
+def _number(text):
+    match = re.fullmatch(r"(?:(?:请|我)?(?:选用|选择|采用|就用|用|选))?第?(\d+)号?[。!]*", _key(text))
+    return int(match[1]) if match else None
+
+
+def _by_name(rows, name):
+    # Older catalogs may distinguish names by spaces or character width.
+    for row in rows:
+        if row["name"].casefold() == name.casefold():
+            return row
+    key = _key(name)
+    matches = [r for r in rows if _key(r["name"]) == key]
+    if len(matches) > 1:
+        raise ValueError("Ambiguous style name; specify the exact name or number")
+    return matches[0] if matches else None
 
 
 def _read(path: Path) -> dict:
@@ -128,20 +153,38 @@ def catalog(kind=None) -> list[dict]:
     return [r for r in result if not kind or r["visual"]["kind"] == kind]
 
 
+def _revision(current, version):
+    record = _read(library() / f"{current['number']}-{version}.json")
+    if record["name"] != current["name"] or record["visual"]["kind"] != current["visual"]["kind"]:
+        raise ValueError("Inconsistent local revision")
+    return record
+
+
 def resolve(selector: str, kind=None) -> dict:
-    name, sep, version = str(selector).partition("@")
-    found = next((r for r in catalog(kind) if str(r["number"]) == name
-                  or r["name"].casefold() == name.casefold()), None)
+    name, sep, version = str(selector).replace("＠", "@").partition("@")
+    name = name.strip()
+    rows = catalog(kind)
+    # A decimal ID must remain addressable even if a legacy name normalizes to it.
+    found = None if name.isdecimal() else _by_name(rows, name)
+    if not found:
+        number = _number(name)
+        found = next((r for r in rows if r["number"] == number), None)
     if not found:
         raise ValueError("Unknown style or wrong figure kind")
     if sep:
+        version = unicodedata.normalize("NFKC", version).strip()
         if not re.fullmatch(r"[1-9]\d*", version):
             raise ValueError("Specify a positive revision after @")
-        older = _read(library() / f"{found['number']}-{version}.json")
-        if older["name"] != found["name"] or older["visual"]["kind"] != found["visual"]["kind"]:
-            raise ValueError("Inconsistent local revision")
-        found = older
+        found = _revision(found, int(version))
     return found
+
+
+def history(selector: str, kind=None) -> list[dict]:
+    """Read all saved revisions of one style in ascending numeric order."""
+    record = resolve(selector, kind)
+    versions = sorted(int(path.stem.split("-")[1]) for path in library().glob(f"{record['number']}-*.json")
+                      if re.fullmatch(r"[1-9]\d*-[1-9]\d*\.json", path.name))
+    return [_revision(record, v) for v in versions]
 
 
 def visual(style, kind: str) -> dict:
@@ -158,7 +201,9 @@ def save(spec: dict, name: str, *, confirmed=False, revise=False) -> dict:
     validate(spec)
     _name(name)
     current = catalog()
-    old = next((r for r in current if r["name"].casefold() == name.casefold()), None)
+    old = _by_name(current, name)
+    if not old and _number(name) is not None:
+        raise ValueError("Choose a name distinct from a style number or numbered selection")
     if bool(old) != revise:
         raise ValueError("Name already exists; use --revise" if old else "No style to revise")
     if old and old["visual"]["kind"] != spec["kind"]:
@@ -238,8 +283,10 @@ def main():
         cmd.add_argument("--kind", choices=BY_KIND)
         if action == "gallery":
             cmd.add_argument("--out", required=True, type=Path)
-    commands.add_parser("show").add_argument("selector", help="Name, number or name@revision")
-    store = commands.add_parser("save")
+            cmd.add_argument("--history", metavar="SELECTOR", help="Compare all revisions of one style")
+    commands.add_parser("show").add_argument("selector", help="Name or number, optionally followed by @revision")
+    commands.add_parser("history").add_argument("selector", help="Style name or number")
+    store = commands.add_parser("save", allow_abbrev=False)
     store.add_argument("--draft", required=True, help="Visual JSON file or - for stdin")
     store.add_argument("--name", required=True)
     store.add_argument("--confirm", action="store_true", required=True)
@@ -256,6 +303,8 @@ def main():
         result = catalog(args.kind)
     elif args.action == "show":
         result = resolve(args.selector)
+    elif args.action == "history":
+        result = history(args.selector)
     elif args.action == "save":
         result = save(draft(args.draft), args.name, confirmed=args.confirm, revise=args.revise)
     else:
@@ -263,7 +312,8 @@ def main():
         if args.out.resolve().is_relative_to(SKILL) or args.out.resolve().is_relative_to(library()):
             raise ValueError("Write previews outside the skill and the catalog")
         if args.action == "gallery":
-            gallery(catalog(args.kind), args.out)
+            rows = history(args.history, args.kind) if args.history is not None else catalog(args.kind)
+            gallery(rows, args.out)
         else:
             spec = draft(args.draft) if args.draft else resolve(args.style)["visual"]
             preview(spec, args.out)
@@ -272,6 +322,7 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
     try:
         main()
     except (ValueError, OSError, ImportError) as exc:

@@ -13,8 +13,9 @@ license: MIT
 | --- | --- |
 | 明确研究问题、综合文献、组织证据、拟定提纲 | [规划](00-planning/MODULE.md) |
 | 撰写、润色、翻译，临时参考范文、归纳或选用写作要求，维护个人术语 | [写作](01-writing/MODULE.md) |
-| 绘制统计图、方法图、系统图、示例图或修订原图 | [绘图](02-figures/MODULE.md) |
-| 临时模仿参考图、学习并固定风格、浏览或调用个人风格 | [风格使用与保存](02-figures/style-selection.md) |
+| 绘制或修订技术插图、实验统计图，查看全局与图种要求 | [科研绘图](02-figures/MODULE.md) |
+| 画前预览、临时借鉴参考图、选用个人风格或查看历史版本 | [看图选风格](02-figures/style-selection.md) |
+| 从一张或多张参考图学习、新建或修订风格、补充绘图要求 | [绘图学习与维护](02-figures/learn-from-figures.md) |
 | 按需建立研究工作区、管理多次投稿、回复与归档、匿名和补充材料 | [工作区](03-workspace/MODULE.md) |
 | 表格、算法、局部版面，或明确要求的终稿处理 | [排版](04-typesetting/MODULE.md) |
 | 设计实验、运行或恢复、跟踪进度和核对结果 | [实验](05-experiments/MODULE.md) |
