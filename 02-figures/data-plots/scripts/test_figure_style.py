@@ -48,15 +48,30 @@ class PlotStyles(unittest.TestCase):
 
     def test_no_library_or_implicit_preset(self):
         p = self.plot
-        with p.paper_context():
-            self.assertEqual(p.mpl.rcParams["xtick.direction"], p.mpl.rcParamsDefault["xtick.direction"])
-            self.assertEqual(len(p.bar_styles(["A", "B"])), 2)
+        for selector in (None, "default"):
+            with p.paper_context(style=selector):
+                self.assertEqual(p.mpl.rcParams["xtick.direction"], p.mpl.rcParamsDefault["xtick.direction"])
+                self.assertEqual(len(p.bar_styles(["A", "B"])), 2)
         self.assertFalse(self.home.exists())
         with patch.object(p.profiles, "default_style", side_effect=AssertionError), \
                 patch.object(p.profiles, "resolve", side_effect=AssertionError):
             for draft in ({}, {"kind": "data", "marker_fill": "hollow"}):
                 with p.paper_context(style=draft):
                     self.assertEqual(p.series_styles(["A"])["A"]["color"], p.COLORS[0])
+
+    def test_explicit_default_name_precedes_configured_default(self):
+        p = self.plot
+        self.preset()
+        spec = dict(kind="data", palette=["#456123"])
+        p.profiles.save(spec, "default", confirmed=True)
+        p.profiles.save(dict(spec, palette=["#789456"]), "default", confirmed=True, revise=True)
+        with p.paper_context(style="default"):
+            self.assertEqual(p.COLORS, ("#789456",))
+            with p.paper_context(style=None):
+                self.assertEqual(p.COLORS[0], "#123457")
+            self.assertEqual(p.COLORS, ("#789456",))
+        with p.paper_context(style="default@1"):
+            self.assertEqual(p.COLORS, ("#456123",))
 
     def test_preset_versions_and_nested_draft(self):
         p = self.plot

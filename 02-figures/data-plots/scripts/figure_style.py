@@ -26,7 +26,13 @@ def _selection(style):
     if isinstance(style, dict):
         # Even an empty explicit dictionary means a neutral drawing.
         return (profiles.validate(style, "data") if style else {}), {}
-    if style is None or style == "default":
+    if style == "default":
+        # Older libraries allow a saved data style literally named "default".
+        for row in profiles.catalog("data"):
+            if row["name"].casefold() == style:
+                return row["visual"], row.get("details", {})
+        style = None
+    if style is None:
         style = profiles.default_style("data")
     if style is None:
         return {}, {}
