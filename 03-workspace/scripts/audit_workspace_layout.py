@@ -199,17 +199,34 @@ def scan_scripts(root, candidates, extra_dirs, report):
 
 
 MANUSCRIPT_PDF = re.compile(
-    r"(?P<prefix>.+)_(?P<date>[0-9]{8})(?:_v(?P<number>[1-9][0-9]*))?\.pdf")
+    r"(?P<prefix>.+)_(?P<date>[0-9]{8})(?:_v(?P<number>[1-9][0-9]*))?(?:_(?P<lang>en|zh))?\.pdf")
+
+
+def valid_pdf_edition(names):
+    """Accept one unlabelled PDF or a pair with identical prefix, date and version."""
+    if len(names) not in (1, 2):
+        return False
+    fields = [MANUSCRIPT_PDF.fullmatch(name) for name in names]
+    if not all(fields):
+        return False
+    if len(names) == 1:
+        return fields[0]["lang"] is None
+    return (names[0][:-6] == names[1][:-6] and
+            {m["lang"] for m in fields} == {"en", "zh"})
 
 
 def manuscript_issues(repo, paths, ignored):
-    name = "main.tex"
-    if name not in paths:
-        return [f"missing tracked manuscript: {name}"]
-    path = repo / name
-    if not path.is_file() or linked(path) or not path.stat().st_size or ignored(name):
-        return [f"missing, empty, linked or ignored: {name}"]
-    return []
+    expected = ["main.tex"]
+    if "main_zh.tex" in paths or os.path.lexists(repo / "main_zh.tex"):
+        expected.append("main_zh.tex")
+    issues = []
+    for name in expected:
+        path = repo / name
+        if name not in paths:
+            issues.append(f"missing tracked manuscript: {name}")
+        elif not path.is_file() or linked(path) or not path.stat().st_size or ignored(name):
+            issues.append(f"missing, empty, linked or ignored: {name}")
+    return issues
 
 
 def referenced_pdf_figures(tex_sources):
@@ -568,9 +585,10 @@ def verify_paper_repo(paper_repo, root, check, private=False):
         for prefix, names in builds.items():
             if prefix.casefold() in {"supplement", "supplementary", "appendix"}:
                 continue
-            path = paper_repo / names[0]
-            valid = len(names) == 1 and path.is_file() and not linked(path) and path.stat().st_size > 0
-            check(f"Paper repository '{rel}' has one current PDF for {prefix}", valid, names)
+            valid = valid_pdf_edition(names) and all(
+                (paper_repo / p).is_file() and not linked(paper_repo / p) and (paper_repo / p).stat().st_size
+                for p in names)
+            check(f"Paper repository '{rel}' has one current PDF edition for {prefix}", valid, names)
         if private and (root / "archive/workspace.json").is_file():
             missing_sources = []
             for folder in ("review", "submissions", "supplement", "figures", "poster"):
@@ -713,8 +731,20 @@ def release_probe(root, candidates, repo_name, report):
     if len(selected) != 1:
         raise AuditError("release audit requires one identifiable inner repository; use --code-repo to select it")
     repo = selected[0]
+    archived_zh = None
+    if report.get("layout") == "private":
+        rel = "archive/README.zh-CN.md"
+        with public_index(root) as (private_files, private_ignored):
+            if rel in private_files:
+                archived_zh = local_file(root, rel)
+                if (private_files[rel] not in {"100644", "100755"} or not archived_zh
+                        or private_ignored(rel)):
+                    raise AuditError("Expected a tracked, regular private archive/README.zh-CN.md")
+                indexed = stdout(git(root, "show", ":" + rel))
+                if indexed.replace("\r\n", "\n") != archived_zh.read_text(encoding="utf-8"):
+                    raise AuditError("archive/README.zh-CN.md differs from the private index")
     with public_index(repo) as (tracked, ignored):
-        result = audit_release(repo, tracked, ignored)
+        result = audit_release(repo, tracked, ignored, archived_zh=archived_zh)
         outer_names = set()
         for base in (root, root / "src"):
             if not base.is_dir() or linked(base):

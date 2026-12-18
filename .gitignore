@@ -28,3 +28,35 @@ styles.local/
 *.svg
 *.webp
 *.html
+
+# All learned knowledge (including JSON, prose, originals and manifests).
+/library/
+/private/
+*.local
+*.private.*
+*.bak
+*.tar
+*.tar.gz
+*.7z
+*.doc
+*.ppt
+*.tif
+*.tiff
+*.bib
+*.tex
+*.csv
+*.xlsx
+*.jsonl
+*.mplstyle
+!/02-figures/style-picker/picker.html
+# Previous generations and legacy manual imports.
+/01-writing/styles/
+/01-writing/assets/
+/01-writing/references/corpus-evidence.md
+/02-figures/style-picker/catalog.json
+/02-figures/*/assets/
+/02-figures/*/references/styles/
+private-writing-styles.json
+private-styles/
+preferences.md
+terminology.md

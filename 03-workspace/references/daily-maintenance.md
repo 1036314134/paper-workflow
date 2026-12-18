@@ -70,9 +70,13 @@ python -I -B scripts/archive.py verify --stage --version submission-v1
 
 若本地待上传的分卷丢失，但原件与清单仍在，可用 `python -I -B scripts/archive.py prepare --tag submission-v1 --rebuild` 严格按原哈希重新生成。原件、压缩工具或分卷字节不一致时停止，保留历史清单。
 
+## 可选的本地 README 译本
+
+代码仓可以只提供一份 `README.md`。若项目另行维护私有译本，在代码仓配置忽略 `README.zh-CN.md`，核实索引中没有该文件。经授权在研究主仓跟踪 `archive/README.zh-CN.md` 后，发布检查会核对归档副本、已存在的本地译本和两种说明中的运行入口。恢复时仅在 `scripts/restore.py --mode research` 或 `--mode full` 后明确加 `--restore-local-readme` 才会写入本地译本。先核对目标仓的忽略规则，保留有冲突的副本。
+
 ## 还原和清理前
 
-按 `--pdf-version` 新建归档时，每个投稿的每个版号只选择一份主稿 PDF。已登记的旧快照中若有带历史标签的文件，恢复时核对清单和哈希，按旧名保留在备份目录，不把它们当作当前稿。
+按 `--pdf-version` 新建归档时，每个投稿的每个版号选择一份主稿 PDF 或完整的同版 `_en.pdf` 与 `_zh.pdf`。混用或缺少一份时应核对文件，不能用另一版凑对。已登记的旧快照中若有带历史标签的文件，恢复时核对清单和哈希，按旧名保留在备份目录，不把它们当作当前稿。
 
 - `python -I -B scripts/restore.py --mode pdf --paper papers/VenueA --version submission-v1 --target working/check` 只恢复指定投稿的稿件 PDF。省略 `--paper` 按各自前缀恢复全部投稿的 PDF。历史 PDF 和 Word 均回到所属 `backups/`。通过 `--file` 归档的 Word 与正式投稿附件需用 `--mode archive` 或 `--mode assets`。只用本地缓存时加 `--offline` 并说明未核验远端。
 - 在独立目录 `git clone --recurse-submodules <PrivateURL> study`，核对私有提交与代码固定提交。以干净环境安装版本化依赖。不要用默认分支最新代码替代 gitlink 指定的版本。

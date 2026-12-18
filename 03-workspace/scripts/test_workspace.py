@@ -112,6 +112,22 @@ class Workflow(unittest.TestCase):
         self.assertTrue(self.cmd("audit")["missing_local_originals"])
         self.assertEqual(self.cmd("audit", "--require-originals")["status"], "fail")
 
+    def test_translations_are_optional_and_preserved(self):
+        self.write(self.first / "main_zh.tex", "译稿")
+        self.write(self.first / "supplement/supplement_zh.tex")
+        translated = self.write(self.base / "reply_zh.md")
+        with self.assertRaisesRegex(ValueError, "Missing original"):
+            self.cmd("review", "--round", 1, "--sent-version", "20261208v1", "--response-zh", translated)
+        original = self.write(self.base / "reply.md")
+        self.cmd("review", "--round", 1, "--sent-version", "20261208v1", "--response", original,
+                 "--response-zh", translated, "--apply")
+        self.assertTrue((self.first / "review/round-01/response_zh.md").is_file())
+        self.cmd("transfer", "--venue", "Next", "--prefix", "Demo_Next", "--apply")
+        new = self.root / "papers/Next"
+        self.assertEqual((new / "main_zh.tex").read_text(encoding="utf8"), "译稿")
+        self.assertTrue((new / "supplement/supplement_zh.tex").is_file())
+        self.assertFalse((new / "review/round-01").exists())
+
     def test_transfer_does_not_copy_private_drafts_or_old_templates(self):
         self.write(self.first / "old.cls")
         self.write(self.first / "supplement/supplement.tex")

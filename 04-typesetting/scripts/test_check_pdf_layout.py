@@ -71,6 +71,34 @@ class Errors(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "--body-end-page"):
             audit.audit_pages([None], 12, .50, scope="body")
 
+    def test_optional_dash_check(self):
+        def page(text):
+            return audit.strip_ns(
+                f'<page width="612" height="792"><block xMin="55" xMax="430">'
+                f'<line xMin="55" xMax="430" yMin="110" yMax="120"><word>{text}</word></line>'
+                f'</block></page>')
+        pages = [page("Abstract — Example"), page("Index Terms—Example"), page("Example — text")]
+        default = audit.audit_pages(pages, 3, 0)
+        self.assertEqual((default["status"], default["em_dash_count"]), ("pass", 1))
+        report = audit.audit_pages(pages, None, 0, fail_em_dash=True)
+        self.assertEqual(report["status"], "fail")
+        self.assertEqual(report["em_dash_hits"][0]["page"], 3)
+        self.assertEqual(audit.audit_pages(pages, None, 0, fail_em_dash=True,
+                                          scope="body", body_end_page=2)["status"], "pass")
+
+    def test_word_check_excludes_chinese_and_retains_width_test(self):
+        def line(text, length):
+            return {"xMin": 20, "xMax": 20 + length, "yMin": 80, "yMax": 90,
+                    "text": text, "words": text.split()}
+        for final in ("中文最后一行", "在 PDF 中检查", "Example result in detail"):
+            lines = [line(FULL, 400), line(final, 350)]
+            tail = audit.paragraph_tails(lines, 400, 1, .5, 4)[0]
+            self.assertFalse(tail["short"])
+            lines[-1] = line(final, 100)
+            tail = audit.paragraph_tails(lines, 400, 1, .5, 4)[0]
+            self.assertTrue(tail["short_by_width"])
+            self.assertFalse(tail["short_by_words"])
+
 
 class RealPDF(unittest.TestCase):
     @classmethod
@@ -164,6 +192,17 @@ class RealPDF(unittest.TestCase):
         page = [(55, 600, FULL), (55, 588, FULL), (55, 576, TAIL)]
         self.assertEqual(self.check([page], 0, "--strict", "--max-pages", "1")["short_last_line_count"], 0)
         self.assertEqual(self.check([page], 1, "--strict", "--min-last-line-ratio", ".6")["short_last_line_count"], 1)
+
+    def test_optional_english_words(self):
+        page = [(55, 600, FULL), (55, 588, FULL), (55, 576, "Reproducibility generalization interpretability")]
+        report = self.check([page], 0, "--strict", "--min-last-line-ratio", ".5")
+        self.assertEqual(report["short_last_line_count"], 0)
+        result = self.check([page], 1, "--strict", "--min-last-line-words", "4")
+        tail = result["short_last_lines"][0]
+        self.assertEqual(tail["english_word_count"], 3)
+        self.assertTrue(tail["short_by_words"])
+        self.assertFalse(tail["short_by_width"])
+        self.check([page], 0, "--strict", "--min-last-line-words", "3")
 
     def test_early_equal_bottoms(self):
         early = paragraph(55, 408, HALF) + paragraph(335, 408, HALF)

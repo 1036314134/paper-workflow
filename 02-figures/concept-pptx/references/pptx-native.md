@@ -41,7 +41,17 @@ python -B scripts/native_objects.py grouped.pptx --audit-only --strict
 python -B scripts/audit_pptx_style.py grouped.pptx --strict
 ```
 
-[风格检查](../scripts/audit_pptx_style.py) 默认检查自动适应，提示可能多余的出处文字并统计字体、字号和字色。仅在当前要求明确时设置字号层级上限 `--max-base-tiers`、非数学字体数上限 `--max-non-math-fonts` 或可识别形状边框的最小线宽 `--min-stroke-pt`。用 `--style 名称` 或 `--draft draft.json` 可核对其中声明的节点形状、禁用阴影和显式字色。`--strict` 在检测到错误时返回非零值，警告须结合版面复核。结构检查无法判断所有遮挡、实际字体替换或连接语义，须渲染复核。
+[风格检查](../scripts/audit_pptx_style.py) 默认检查自动适应，提示可能多余的出处文字并统计字体、字号和字色。用 `--style 名称@版本` 读取指定记录，或用 `--draft draft.json` 核对本轮临时视觉参数。两者都按已声明的节点形状、禁用阴影和显式字色检查。未选风格及临时草稿不继承个人库的额外限制。
+
+已保存的风格可在 `details.audit` 中按需声明下列要求。只对选中版本生效，命令行显式数值优先，不改动风格记录。
+
+| 字段 | 核对方式 |
+| --- | --- |
+| `max_base_tiers`、`max_non_math_fonts`、`min_stroke_pt` | 限制非上下标文字的字号层数、非数学字体族数量和可解析形状边框的最小磅值。可分别用 `--max-base-tiers`、`--max-non-math-fonts`、`--min-stroke-pt` 指定。 |
+| `max_round_rect_ratio`、`forbid_all_round_rect` | 用 `roundRect` 数量除以直角 `rect` 数量，分母至少为 1。比例上限取 0 至 1，值为 1 时不限制。明确禁用全部圆角矩形时优先执行禁令。 |
+| `allowed_inks`、`forbidden_fonts` | 允许的文字颜色列表使用六位十六进制 RGB，可带 `#`。禁用字体列表按字体名匹配。空列表不增加限制。 |
+
+`--strict` 遇到自动适应错误时返回非零值，风格偏差仅作警告。识别范围限于可解析的形状和文字属性。实际字体替换、字号继承、图层遮挡和连接语义仍须渲染复核。导出后可按[成品核对](../../verification.md)复查尺寸、对比度与来源。
 
 从工作副本通过可用的演示软件导出 PDF，以同一源稿为准。论文图默认用 Poppler 将单页 PDF 转为 EPS，必要时用 [Unicode 映射工具](../scripts/eps_unicode_glyphs.py) 恢复字形。后者依赖 pypdf 的内部接口，版本不兼容时须检查转换结果。
 

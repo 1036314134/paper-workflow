@@ -65,6 +65,23 @@ python -B "<绘图目录>/figure_profiles.py" save --draft revised.json --name "
 
 修订保留原编号和旧版。与当前版本参数相同的修订不会重复存储。`history` 按版本号依次返回记录。`gallery --history` 对比同一风格各版本，省略 `--history` 时只展示各风格最新版。
 
-## 存储边界
+## 本地详规和样图
 
-文件位于 `PAPER_WORKFLOW_HOME/styles/`，未设置时使用 `~/.paper-workflow/styles/`。指定的个人目录需为技能包和 Git 仓库之外的绝对路径，并使用支持硬链接的本地文件系统。库只存编号、名称、格式与修订版本及受限视觉参数。原图、识别文本、源路径、元数据和预览都不入库。若要跨设备复用，仅在用户同意时转移其选定的记录。
+默认在[个人库](../EXTENDING.md)的 `styles/` 保存版本，文件系统需支持硬链接。没有样图也能创建风格。需要精细规范时，在 `save` 后加 `--details details.json`。以下为可选字段，文件名相对于个人库，必须已存在。示例路径在空库中没有对应文件，按实际情况填写或省略。
+
+```json
+{
+  "id": "example",
+  "name": "自定义示例的完整名称",
+  "aliases": ["流程示例"],
+  "use": "方法图",
+  "cue": "编号随阅读顺序排列",
+  "guide": "02-figures/notes/example-v1.md",
+  "samples": {"02-figures/samples/example-v1.png": "已确认的流程试样"}
+}
+```
+
+- `guide` 为 Markdown 详规，说明具体布局、比例、配色、图种变体与例外。`samples` 将获准保留的 PNG、JPEG 或 WebP 关联到选图标签。只在明确同意时收录原件。可用独立试画成品作为展示样图。工具不自动复制素材。
+- 技术插图可加 `audit`，如 `{"min_stroke_pt":0.4,"forbid_all_round_rect":true}`，其余见[风格检查](concept-pptx/scripts/audit_pptx_style.py)。统计图可加本地 `preset` 文件（可信的 .mplstyle）、`hatches`、`bar_edge`、`dot_size`、`hollow_edge_width` 和 `zorder_base`。具体范围见[校验函数](figure_profiles.py)。不要把任意来源的配置当作可执行文件。
+- 修订省略 `--details` 时保留全部旧详情。提供时传入合并后的完整对象。更换样图、预设或详规应使用新文件名，原文件随旧版本保留。仅修改详情也有新版本。按 `show 编号@版本` 确认实际引用。参数画廊展示通用示例，正式构图须按所选版本核对文字详规和真实样图。
+- 如需固定推荐顺序，在个人库 `02-figures/style-picker/catalog.json` 设置可选的 `scenes` 和 `defaults`。例如已有技术插图 1 和统计图 2 时可写 `{"scenes":{"method":{"title":"方法图","choices":[1]}},"defaults":{"data":2}}`。场景可给 `first` 指定优先展示的样图文件名。默认值只供相应工具在未传风格时选取。空库不设推荐和默认。用 `picker.py --check` 验证。

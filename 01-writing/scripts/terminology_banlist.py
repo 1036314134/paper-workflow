@@ -19,7 +19,10 @@ from pathlib import Path
 START_MARKER = "<!-- BANLIST_TABLE_START -->"
 END_MARKER = "<!-- BANLIST_TABLE_END -->"
 SKILL_DIR = Path(__file__).resolve().parents[2]
-LOCAL_HOME = Path(os.environ.get("PAPER_WORKFLOW_HOME") or Path.home() / ".paper-workflow").expanduser()
+sys.path.insert(0, str(SKILL_DIR))
+from library_paths import DEFAULT, local
+
+LOCAL_HOME = Path(os.environ.get("PAPER_WORKFLOW_HOME") or DEFAULT).expanduser()
 DEFAULT_MD = LOCAL_HOME / "terminology.md"
 COLUMNS = ["id", "category", "ban_en", "ban_zh", "reason", "prefer_en", "prefer_zh",
            "level", "exceptions"]
@@ -53,8 +56,8 @@ def _validate_rows(rows):
 
 
 def load_banlist(md_path: Path = DEFAULT_MD, *, create=False) -> tuple[str, list[dict[str, str]], str]:
-    if md_path == DEFAULT_MD and not LOCAL_HOME.is_absolute():
-        raise ValueError("PAPER_WORKFLOW_HOME must be an absolute, private directory")
+    if md_path == DEFAULT_MD:
+        md_path = local("terminology.md")
     if (create or md_path == DEFAULT_MD) and not md_path.exists():
         # Reading the default table never initializes a user directory.
         return "# Terminology\n\n", [], "\n"
@@ -83,8 +86,10 @@ def load_banlist(md_path: Path = DEFAULT_MD, *, create=False) -> tuple[str, list
 
 def save_banlist(before: str, rows: list[dict[str, str]], after: str, md_path: Path = DEFAULT_MD) -> None:
     _validate_rows(rows)
-    if md_path.is_symlink() or md_path.resolve().is_relative_to(SKILL_DIR):
-        raise ValueError("Use a local terminology file outside the installed skill, without symlinks")
+    if md_path == DEFAULT_MD:
+        md_path = local("terminology.md")
+    elif md_path.is_symlink() or md_path.resolve().is_relative_to(SKILL_DIR):
+        raise ValueError("Use the local library or a custom file outside the installed skill")
     md_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     lines = [START_MARKER, "| " + " | ".join(HEADERS) + " |",
              "| " + " | ".join([":---"] * len(HEADERS)) + " |"]

@@ -11,12 +11,12 @@ from submissions import Plan, transfer, review, submit
 
 
 def parser():
-    p = argparse.ArgumentParser(description=__doc__, epilog=(
+    p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False, epilog=(
         "Also: workspace.py init --help, workspace.py migrate --help. "
         "Use audit_workspace_layout.py separately to verify the Git boundary and release readiness."))
     sub = p.add_subparsers(dest="action", required=True)
     def command(name, help_text):
-        a = sub.add_parser(name, help=help_text)
+        a = sub.add_parser(name, help=help_text, allow_abbrev=False)
         a.add_argument("--workspace", type=Path, required=True)
         if name != "audit":
             a.add_argument("--apply", action="store_true", help="Apply the reviewed local changes")
@@ -31,7 +31,7 @@ def parser():
     a.add_argument("--round", required=True, type=int)
     a.add_argument("--sent-version")
     a.add_argument("--revised-version")
-    for name in ("reviews", "response", "decision"):
+    for name in ("reviews", "reviews-zh", "response", "response-zh", "decision"):
         a.add_argument("--" + name, type=Path)
     a = command("submit", "Record files actually submitted. Never contact a submission system")
     a.add_argument("--stage", required=True)

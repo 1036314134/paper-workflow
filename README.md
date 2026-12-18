@@ -4,6 +4,8 @@
 
 每个模块都能单独使用。**已有项目可以沿用原来的目录、稿件语言和投稿模板。** 只想改一段文字或画一张图时，无需建仓、配置远端或启用其他模块。
 
+**公开仓库提供完整流程与学习工具。** 本地学习成果保存在 Git 忽略的 `library/`。同一份安装在空库时可直接工作，学过样本后可以选用、修订和继续学习。更新框架时保留个人库即可。
+
 ## 快速开始
 
 将仓库克隆到助手的技能目录下，保留 `paper-workflow` 文件夹及其内部结构。如果已有同名技能，请使用独立的测试目录，避免覆盖。以下命令从技能目录执行。
@@ -19,34 +21,45 @@ cd paper-workflow
 
 文字任务只需要助手能读取相关材料。调用绘图、检查和归档脚本时，宿主还需具备本地命令执行能力。完整工具集建议使用 Python 3.13。
 
-## 选择写作方式
+## 建立自己的写作要求
 
-直接提供当前稿件、题目或研究材料，说明希望使用的语言与修改范围。日常写作无需选择类别。按任务可参考以下[写作指南](01-writing/methods/index.md)。
+初次使用时，**全局写作要求、论文风格和术语红黑榜都为空**。直接提供稿件、语言、目标模板和希望修改的范围即可。技能中的[材料核对页](01-writing/methods/index.md)和[章节参考页](01-writing/MODULE.md)只提供可选问题，不规定文章的写法。
 
-| 任务 | 可以这样说 |
+可以用自然语言逐步建立规则，无需修改技能文件。全局要求可跨论文使用，具体风格只在选用它时生效。两者都能限定语种和章节。每次写作最多选一个论文风格，选定后自动合并适用的全局要求。
+
+| 用途 | 请求示例 |
 | --- | --- |
-| [综述](01-writing/methods/review.md) | 用这组文献梳理主要共识和分歧，区分研究对象不同与结论矛盾，给出可回查的出处。 |
-| [方法](01-writing/methods/method.md) | 用一个例子解释原方法的限制，再逐步说明新设计如何解决它。 |
-| [实证](01-writing/methods/empirical.md) | 按研究问题组织结果，说明样本、对照和结论成立的条件。 |
+| 新增全局要求 | 把我刚才对术语首次出现时的要求加入全局，仅用于英文稿。 |
+| 创建风格 | 新建“项目简报”风格，把我给出的段落组织要求加入这个风格。 |
+| 从一篇论文学习 | 提炼这篇论文引言中的写作方法，说明依据，合并到“项目简报”的中文引言。 |
+| 只借鉴本次 | 分析这两篇论文的异同，参考其中一篇改写讨论部分。这次不保存。 |
+| 查看及更新 | 列出写“项目简报”中文引言时生效的要求，分别标明全局和本风格的内容。把其中有关例子的要求改为我给出的新版本。 |
 
-## 从范本学习写作风格
+长期要求没有指明范围时，助手会先询问加入全局还是某个具体风格，收到答复后再写入。单篇范文即可学习。助手依据实际可读的段落提炼适用条件与写法，合并重复项，核对冲突，默认仅保存抽象写法。
 
-提供一篇或多篇能读取的论文、章节或片段，说明想借鉴哪种写法。可以只取某一段的论证方式，也可以长期积累不同语种、写作目的和章节的要求。
+[个人库指南](01-writing/references/learn-from-papers.md)说明如何预览、保存和查询。脚本用 `kind` 表示自定义论文风格，`*` 表示全局。可选的 `--style` 用于点名调用另一组偏好。下面的查询是只读操作。
 
-| 用法 | 可以这样说 |
-| --- | --- |
-| 临时借鉴 | 参考这篇引言如何从实例过渡到研究问题，用我的材料重写开头。仅这一次。 |
-| 合并到默认要求 | 对照这两篇实证论文的引言，指出共同写法和差异。把共性加入以后同类引言的写作要求。 |
-| 另存一种风格 | 学习这篇论文组织方法小节的方式，存为“实例引入”，点名时再用。 |
-| 调用或查看 | 用“实例引入”改写本节，保留原公式和适用条件。也可以先列出本节会用到的要求。 |
+```sh
+python -B 01-writing/scripts/writing_styles.py catalog
+python -B 01-writing/scripts/writing_styles.py list
+python -B 01-writing/scripts/writing_styles.py resolve --language zh --section introduction --kind "项目简报"
+```
 
-助手结合段落位置说明依据，提炼如何提出问题、衔接论据和限定结论。实际写作使用当前稿件的事实与表述。保存前检查重复和冲突，默认要求在后续写作时按范围匹配，综述引言的专用规则不会自动用于方法章节。
+## 建立自己的术语红黑榜
 
-[范本学习与选用指南](01-writing/references/learn-from-papers.md)说明如何查看、更新和筛选规则。范文分析由助手完成，本地 Python 脚本负责管理规则。仅临时参考无需配置。保存在同一个人目录的不同安装会共享偏好，若需隔离可分别指定个人目录。
+首次查询返回空列表。用户可添加需要检查的用词、推荐表达、适用理由和豁免短语，选择严格禁用、语境复核或风格建议。也可以指定单篇稿件的独立词表。词表和写作要求分别维护，不会把范文用词自动设为禁用词。
+
+> 把我提供的中英文术语对加入个人词表。原译法需要语境复核，列出推荐译法并保留我指定的专名例外。用这份词表检查当前稿件。
+
+```sh
+python -B 01-writing/scripts/terminology_banlist.py list --json
+```
+
+[术语指南](01-writing/references/terminology-banlist.md)包含新增、修改、删除、豁免和扫描方法。扫描器仅报告候选位置，不改写原稿。没有活动规则时仅核对可提取的文字。
 
 ## 科研绘图
 
-[绘图流程](02-figures/MODULE.md)分为三层。开源版提供前两层要求和第三层的学习、预览与选用工具。初始风格库为空，不附带预置风格或参考图库。
+[绘图流程](02-figures/MODULE.md)分为三层。公开版提供前两层要求和第三层的学习、预览与选用工具。初始风格库为空，不附带预置风格或参考图库。
 
 | 层级 | 用途 |
 | --- | --- |
@@ -74,7 +87,20 @@ cd paper-workflow
 
 [学习流程](02-figures/learn-from-figures.md)区分所有图、某个图种和某一风格的要求。脚本可从 PNG、JPEG、WebP 估计颜色，布局、字形和线型需看原图判断。当前研究内容独立构图，参考图的文字、公式、数据、标识和独特布局不进入个人库。
 
-个人目录应位于技能包和 Git 仓库之外。保存后可按名称或编号使用最新版，按固定版本复现旧图。查看[个人风格参数与命令](02-figures/personal-styles.md)了解取色、预览、保存及历史版本对比。
+选图器优先显示已登记样图，缺少样图时用独立示例。保存后可按名称或编号使用最新版，按固定版本复现旧图。查看[个人风格参数与命令](02-figures/personal-styles.md)了解取色、预览、保存及历史版本对比。
+
+## 从研究证据到投稿
+
+| 任务 | 核查内容 |
+| --- | --- |
+| [文献检索与创新性评估](07-literature/MODULE.md) | 去重、追踪预印本与正式版本、检索最接近的工作和反例，逐条核对引用键、出处与原文证据。 |
+| [改稿与双语比对](01-writing/references/verification.md) | 比对数字、限定条件、术语、TeX 交叉引用、引文和章节，定位需要复核的位置。 |
+| [统计解释与复算](05-experiments/references/result-checks.md) | 从 CSV 或 JSON 复算已登记的结果，核查正文、图表与结论是否使用同一口径。 |
+| [图件检查与来源追溯](02-figures/verification.md) | 检查对比度、灰度可辨性、文件属性，追踪输入、脚本与导出物的变化。 |
+| [多角度审稿](06-review/MODULE.md)与[逐项回复](06-review/rebuttal.md) | 分别找出支持与反对主张的证据，核对每个问题、回复片段、承诺和实际改动。 |
+| [投稿规范](04-typesetting/references/venue-check.md) | 依据会刊、年份、阶段与正式要求核对图件、版面、匿名和材料范围。 |
+
+检查工具按输入范围离线运行。检索和版本确认需要可访问的来源。数值相符、文本命中和文件检查通过都不能单独证明主张成立，须结合原文和研究条件判断。
 
 ## 其他常用任务
 
@@ -100,16 +126,16 @@ cd paper-workflow
 
 ## 本地配置与隐私
 
-个人目录默认为 `~/.paper-workflow/`，可用 `PAPER_WORKFLOW_HOME` 指向技能包和公开项目之外的绝对路径。保存绘图风格需要支持硬链接的本地文件系统。首次使用无需创建配置文件。
+个人目录默认为本仓库的 `library/`。旧版用户若要继续使用原来的 `~/.paper-workflow/`，可用 `PAPER_WORKFLOW_HOME` 指向它的绝对路径。详见[升级和个人库](EXTENDING.md)。保存绘图风格需要支持硬链接的本地文件系统。首次使用无需创建配置文件。
 
 | 位置 | 内容 |
 | --- | --- |
-| `styles/` | 确认保存的名称、编号、版本和视觉参数，不包含参考原图、原文或来源路径 |
+| `styles/` | 确认保存的风格、编号、版本、视觉参数与可选详规和样图索引 |
 | `terminology.md` | 个人术语、建议译法和豁免规则，首次添加时创建 |
-| `writing-styles.json` | 按用户要求保存的抽象写法与适用范围，初次保存时创建，放在技能和 Git 仓库之外 |
-| `writing.md`、`preferences.md` | 可选的写作、输出格式、版面和监督偏好 |
+| `writing-styles.json` | 全局及具体风格的短规则，与 `01-writing/` 下的详细规范按同一风格名读取 |
+| `writing.md`、`preferences.md` | 按需使用的手写偏好、输出格式、版面和监督设置 |
 
-初始术语表为空。扫描显示 `active_rules=0` 时，只检查了文本提取情况。风格名、预览、绘图脚本、稿件和运行记录仍可能含有研究信息，请将草稿与图库预览保存在包外的私人目录。共享前检查实际文件和宿主的数据处理设置。更多用法见[定制与扩展](EXTENDING.md)。
+请单独备份个人库。对外分享使用干净克隆或 `git archive`，勿直接打包整个本地目录。使用同一个人目录的安装会共享已有设置。需要隔离时分别指定不同目录。扫描显示 `active_rules=0` 时，只检查了文本提取情况。风格名、预览、绘图脚本、稿件和运行记录仍可能含有研究信息，请将草稿与图库预览保存在包外的私人目录。共享前检查实际文件和宿主的数据处理设置。更多用法见[定制与扩展](EXTENDING.md)。
 
 ## 按需准备依赖
 
@@ -128,6 +154,14 @@ cd paper-workflow
 ```sh
 python -B 02-figures/figure_profiles.py list
 python -B 02-figures/test_figure_profiles.py
+python -B 02-figures/style-picker/picker.py --check
+python -B 02-figures/data-plots/scripts/test_figure_style.py
+python -B 02-figures/scripts/test_check_figure.py
+python -B 01-writing/scripts/test_check_revision.py
+python -B 07-literature/scripts/test_check_citations.py
+python -B 05-experiments/scripts/test_check_results.py
+python -B 06-review/scripts/test_check_rebuttal.py
+python -B tests/test_learning.py
 python -B 02-figures/concept-pptx/scripts/tests_native_objects.py
 python -B 01-writing/scripts/test_writing_styles.py
 python -B 01-writing/scripts/test_terminology_banlist.py
@@ -139,4 +173,4 @@ python -B 04-typesetting/scripts/test_check_pdf_layout.py
 
 ## 许可证
 
-代码和文档采用 [MIT 许可证](LICENSE)。用户提供的参考图、稿件和数据遵循各自的使用条件。
+本版本代码与文档采用 [CC BY-NC 4.0 署名—非商业性使用 4.0 国际许可协议](LICENSE)。使用时请按[许可条款](https://creativecommons.org/licenses/by-nc/4.0/deed.zh-hans)署名、附协议链接并标明改动，限非商业使用。第三方依赖、论文、参考图和数据遵循各自的使用条件。

@@ -28,6 +28,7 @@ class WritingStyleTests(unittest.TestCase):
             input="" if rows is None else json.dumps(rows, ensure_ascii=False),
             capture_output=True, encoding="utf-8")
         self.assertEqual(result.returncode, code, (result.stdout, result.stderr))
+        self.stderr = result.stderr
         return result.stdout
 
     def resolve(self, language="en", kind="empirical", section="introduction", style=None, code=0):
@@ -41,6 +42,9 @@ class WritingStyleTests(unittest.TestCase):
     def test_empty_library_and_preview_are_read_only(self):
         self.assertEqual(json.loads(self.run_cli("list")), [])
         self.assertEqual(self.resolve(), [])
+        self.assertIn("--kind", self.stderr)
+        self.assertEqual(self.resolve(kind="*"), [])
+        self.assertEqual(self.stderr, "")
         self.run_cli("merge", rows=[RULE])
         self.assertFalse(self.home.exists())
 
@@ -84,9 +88,55 @@ class WritingStyleTests(unittest.TestCase):
         self.library.write_text(json.dumps([old]), encoding="utf-8")
         self.assertEqual(self.resolve(), [])
         self.assertEqual(self.resolve(kind="*"), [])
+        self.assertEqual(self.resolve(kind="retired-topic"), [old])
         self.run_cli("merge", "--apply", rows=[RULE])
         self.assertEqual(json.loads(self.run_cli("list")), [old, RULE])
         self.assertEqual(self.resolve(), [RULE])
+
+    def test_custom_kind_is_created_by_first_rule_and_isolated(self):
+        shared = dict(RULE, kind="*", section="*", focus="共同要求")
+        local = dict(RULE, kind="中文 风格-2")
+        other = dict(RULE, kind="Field_A")
+        rows = [shared, local, other]
+        self.run_cli("merge", rows=rows)
+        self.assertFalse(self.home.exists())
+        self.run_cli("merge", "--apply", rows=rows)
+        self.assertCountEqual(self.resolve(kind=local["kind"]), [shared, local])
+        self.assertEqual(self.stderr, "")
+        self.assertCountEqual(self.resolve(kind=other["kind"]), [shared, other])
+        self.assertEqual(self.resolve(kind=local["kind"], section="method"), [shared])
+        self.assertEqual(self.resolve(kind="field_a"), [shared])
+        self.assertIn("--kind", self.stderr)
+        self.assertEqual(self.resolve(kind="*"), [shared])
+        self.assertEqual(json.loads(self.run_cli("list")), rows)
+
+    def test_kind_must_be_given_for_writes_and_selects_one_style(self):
+        missing = RULE.copy()
+        del missing["kind"]
+        invalid = [missing] + [dict(RULE, kind=value) for value in (
+            "", None, "Unknown", "a,b", "甲、乙", "甲，乙", "a/b", "a\\b", "x" * 49,
+            "https://example.invalid", "../foo", "name@server")]
+        for row in invalid:
+            with self.subTest(row=row):
+                self.run_cli("merge", "--apply", rows=[RULE, row], code=2)
+                self.assertFalse(self.home.exists())
+        self.resolve(kind="a,b", code=2)
+        self.run_cli("resolve", "--language", "en", "--section", "title",
+                     "--kind", "A", "--kind", "B", code=2)
+
+    def test_named_then_kind_then_section_then_language(self):
+        general = dict(RULE, kind="*")
+        local = dict(RULE, kind="个人风格", language="*", section="*")
+        language = dict(local, language="en")
+        section = dict(local, section="introduction")
+        named = dict(general, style="可选", language="*", section="*")
+        self.run_cli("merge", "--apply", rows=[local, general])
+        self.assertEqual(self.resolve(kind=local["kind"]), [local])
+        self.run_cli("merge", "--apply", rows=[language, section, named])
+        self.assertEqual(self.resolve(kind=local["kind"]), [section])
+        self.assertEqual(self.resolve(kind=local["kind"], section="title"), [language])
+        self.assertEqual(self.resolve(kind=local["kind"], style="可选"), [named])
+        self.assertEqual(self.resolve(kind="*"), [general])
 
     def test_named_style_overrides_only_the_same_focus(self):
         broad = dict(RULE, language="*", kind="*", section="*", rule="说明研究背景。")

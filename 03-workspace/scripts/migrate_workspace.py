@@ -105,7 +105,7 @@ def expand(mappings, files):
 
 
 def paper_file(rel):
-    if rel == "main.tex" or re.fullmatch(r"[^/]+\.(?:bib|cls|bst|sty)", rel):
+    if rel in {"main.tex", "main_zh.tex"} or re.fullmatch(r"[^/]+\.(?:bib|cls|bst|sty)", rel):
         return True
     if local_poster(rel) and rel.startswith("poster/exports/"):
         return True
@@ -120,7 +120,7 @@ def common_file(rel):
     return bool(re.fullmatch(r"experiments/runs/[^/]+/.+|experiments/derived/.+\.(?:jsonl?|csv)"
                              r"|docs/[^/]+\.md|scripts/(?:papers|recovery)/[^/]+\.py"
                              r"|tests/test_[^/]+\.py|archive/paper/[^/]+\.(?:json|md)"
-                             r"|archive/paper/working/[^/]+\.json"
+                             r"|archive/README\.zh-CN\.md|archive/paper/working/[^/]+\.json"
                              r"|archive/snapshots/[^/]+\.json\.gz", rel))
 
 
@@ -309,8 +309,8 @@ def plan(source, target, spec):
             pdfs = sorted(p for p in docs if p.lower().endswith(".pdf"))
             if pdfs:
                 m = audit.MANUSCRIPT_PDF.fullmatch(pdfs[0])
-                s.require(len(pdfs) == 1 and m and m["prefix"] == item["pdf_prefix"] and m["number"],
-                          f"Expected one versioned manuscript PDF: {venue}")
+                s.require(audit.valid_pdf_edition(pdfs) and m and m["prefix"] == item["pdf_prefix"] and m["number"],
+                          f"Expected one versioned manuscript PDF or matching pair: {venue}")
                 s.edition_id(m["date"] + "v" + m["number"])
             s.require(sum(PurePosixPath(p).suffix.lower() in paper_pdfs.WORD_EXTENSIONS for p in docs) <= 1,
                       f"Select one current Word document: {venue}")

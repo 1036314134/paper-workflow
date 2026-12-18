@@ -11,7 +11,7 @@ import paper_pdfs
 from paper_rules import ROUND, STAGE, allowed_in_paper_repo, index_block, local_poster
 from submissions import INDEX, check_review_files, submission_version, validate_round
 
-CACHE = re.compile(r"main\.(?:aux|bbl|blg|fls|log|out|toc|synctex\.gz|fdb_latexmk)")
+CACHE = re.compile(r"main(?:_zh)?\.(?:aux|bbl|blg|fls|log|out|toc|synctex\.gz|fdb_latexmk)")
 LIGHT = {".csv", ".json", ".jsonl"}
 
 
@@ -177,7 +177,7 @@ def check_venue(root, paper, entry, missing):
             continue
         s.require(allowed_in_paper_repo(name, pdfs) and s.local(repo, name).stat().st_size,
                   f"Unclassified or empty manuscript asset: {name}")
-        s.require("/" in name or not name.lower().endswith(".tex") or name == "main.tex",
+        s.require("/" in name or not name.lower().endswith(".tex") or name in {"main.tex", "main_zh.tex"},
                   f"Extra main manuscript: {name}")
         sources.append(name)
     s.require(not ordinary_moves(root, paper), "Unfiled build products or new figures")

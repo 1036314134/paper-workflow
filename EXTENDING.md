@@ -1,28 +1,29 @@
 # 定制与扩展
 
-## 个人设置
+## 唯一的个人库
 
-默认个人目录为 `~/.paper-workflow/`，也可在使用技能的进程中设置 `PAPER_WORKFLOW_HOME` 为其他私人目录的绝对路径。选择技能包和公开项目以外的位置。初次使用无需建立任何配置。不同使用者可以独立指定自己的目录。
+默认使用技能根的 `library/`，由 [.gitignore](.gitignore) 排除。运行 `python -B library_paths.py` 可查看当前路径。只有明确指定 `PAPER_WORKFLOW_HOME` 时才改用该绝对目录，外部目录需位于技能和 Git 仓库之外。每次只读写一个库，不搜索其他安装。空库可直接使用，查询不创建目录。
 
-| 文件 | 维护方法 |
+升级旧版时，如需沿用原来的 `~/.paper-workflow/`，用环境变量指向它，或在备份后把其中的内容复制到空的 `library/`。若两边均有数据，逐项核对写作范围、术语编号、风格名称和修订史。通过下面的入口导入冲突项，避免用相同文件名覆盖另一份记录。
+
+| 库内位置 | 如何读取与更新 |
 | --- | --- |
-| `writing-styles.json` | 按[范本学习与选用](01-writing/references/learn-from-papers.md)预览和合并要求。默认要求按范围生效，指定名称可选用另一套写法。 |
-| `writing.md` | 仅在用户希望长期应用时记下表述、体裁与语种偏好。省略原稿、批注、来源归属和项目细节。 |
-| `terminology.md` | 按[术语指南](01-writing/references/terminology-banlist.md)使用增删、查询与扫描命令。 |
-| `styles/` | 按[个人绘图风格指南](02-figures/personal-styles.md)提取、预览和保存视觉参数，按编号和版本复用。目录须在技能和 Git 仓库之外。 |
-| `preferences.md` | 可选的输出格式、版面或监督间隔偏好。仅在相关任务读取，当前委托和正式模板优先。不要在此放凭据、脚本或预授权。 |
+| `preferences.md` | 按需读取个人的交付、工作区、排版、监督、绘图全局与图种要求。个人偏好只在对应任务中生效，不能扩大授权。 |
+| `00-planning/paper-planning.md`、`04-typesetting/MODULE.md` | 规划和明确要求的正式定稿可单独补充详细规范。 |
+| `01-writing/styles/<kind>/MODULE.md`、`01-writing/references/`、`writing-styles.json` | [从范文学习](01-writing/references/learn-from-papers.md)。文档与短规则在同一目录中查询。选全局与一个匹配风格。长期归属未指定时先询问，等答复再保存。 |
+| `terminology.md` | [个人词表](01-writing/references/terminology-banlist.md)独立增删、查询和扫描。 |
+| `styles/<编号>-<修订>.json` | [绘图记录](02-figures/personal-styles.md)含参数及可选的别名、详规和样图索引。同一编号可修订、预览和回查版本。 |
+| `02-figures/` | 可选的本地说明、经同意保留的样图、预设和场景推荐。按[画前选风格](02-figures/style-selection.md)按需载入。 |
 
-写作偏好、风格名和术语都可能透露研究方向。分享技能时只分发技能目录，勿把私人目录、参考图、临时预览、审稿材料或项目记录并入。偏好只影响适用范围内的写作、绘图和排版，不扩大文件、网络或执行授权。
+## 学习与分发
 
-## 维护绘图要求
+个人要求按适用范围写入库。范文和参考图仅提供写作或视觉依据，临时参考不落库。只保存经授权的内容，保存规范与收录原件分别判断。学习前核对同名旧项，改后查询目标与一个无关范围，检查有无误覆盖。扩展规范页之间使用相对路径，共用脚本从技能根调用。
 
-[绘图入口](02-figures/MODULE.md)给出全局要求，[技术插图](02-figures/concept-pptx/references/figure-types.md)和[实验统计图](02-figures/data-plots/references/general-rules.md)分别维护各图种要求。共用规则只写在适用层级。与具体风格关联的字体、颜色、线宽和构图细节随所选风格生效。
-
-按[学习与维护](02-figures/learn-from-figures.md)区分本轮借鉴和长期设置。个人风格参数存入 `styles/`。参数之外的个人要求可记在 `preferences.md`，注明适用的图种或风格版本。助手按范围读取这些文字约定，脚本只加载已声明的视觉参数。发布技能时不附带任何个人记录。
+Git 忽略不提供加密或备份。单独备份个人库，更新安装时保留它。请勿直接压缩已使用的技能目录。发布前运行 `python -B scripts/check_distribution.py` 检查索引路径、文件类型和忽略规则。另核对 `git diff --cached` 和 `git ls-files -- library`，后者应为空。使用干净克隆或 `git archive` 生成公开副本。已跟踪文件和强制添加的文件不受忽略规则保护。
 
 ## 扩展通用能力
 
-- [写作指南](01-writing/methods/index.md)按需选用。专业方向和个人风格保存在自己的规则库中。共用写法维护在[章节要求](01-writing/sections/03-problem-method-theory.md)。
+- [写作入口](01-writing/MODULE.md)说明如何使用个人库。可选的[材料核对](01-writing/methods/index.md)和章节参考页只提供问题，不注册风格。新增写作风格直接在个人库中指定 `kind`，无须改动技能源码。
 - 新的视觉属性先在[视觉参数校验](02-figures/figure_profiles.py)中声明允许值，再同步[预览](02-figures/style_preview.py)、[统计图](02-figures/data-plots/scripts/figure_style.py)或[技术插图](02-figures/concept_style.py)的读取与检查。使用独立合成内容验证临时和保存两条路径，避免引入预置图库。
 - 项目布局变化要同步[工作区脚本](03-workspace/scripts/)与[必需的项目模板](03-workspace/assets/workspace/)。用临时项目验证预览、重复维护和冲突保护。涉及远端、提交或迁移原件时单独核对授权。
 - 排版检查、实验监督及审稿分别维护在[排版](04-typesetting/MODULE.md)、[实验](05-experiments/MODULE.md)和[审稿](06-review/MODULE.md)。只有新增任务入口时才修改 [SKILL.md](SKILL.md)。

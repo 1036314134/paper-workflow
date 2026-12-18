@@ -78,6 +78,7 @@ def ignore(cfg):
 !/archive/
 /archive/*
 !/archive/workspace.json
+!/archive/README.zh-CN.md
 !/archive/snapshots/
 /archive/snapshots/*
 !/archive/snapshots/*.json.gz
@@ -118,7 +119,7 @@ def guidance(cfg):
 ## 日常维护
 
 1. 在 `experiments/runs/<UTC-run-id>/` 建立独立运行目录。只把核实过的轻量表、配置和来源写入 `experiments/derived/`。更新匹配的绘图输入和脚本，校验关键数值。
-2. 每篇稿件以 `main.tex` 为主文件，图件放入 `figures/`。稿件提交摘要使用本地日期 `YYYYMMDDvN`。每次独立投稿占一个 `papers/<venue>/`。每个投稿目录根层保留最新的 `<prefix>_YYYYMMDD_vN.pdf` 和可选的 Word 稿，前缀取自该投稿配置。历史文档放在 `backups/`，以上文档不进 Git。编译临时文件归 `working/`。审稿往来归 `review/round-01/` 等轮次，实际投稿件归 `submissions/`。海报源文件可在 `poster/` 下自定义分组，输出与临时文件放在 `poster/exports/` 和 `poster/working/`。重要原件按需单独备份。
+2. 每篇稿件以 `main.tex` 为主文件，双语稿另含 `main_zh.tex`，图件放入 `figures/`。稿件提交摘要使用本地日期 `YYYYMMDDvN`。每次独立投稿占一个 `papers/<venue>/`。每个投稿目录根层保留最新的 `<prefix>_YYYYMMDD_vN.pdf` （双语版用同版号的 `_en.pdf` 与 `_zh.pdf`）和可选的 Word 稿，前缀取自该投稿配置。历史文档放在 `backups/`，以上文档不进 Git。编译临时文件归 `working/`。审稿往来归 `review/round-01/` 等轮次，实际投稿件归 `submissions/`。海报源文件可在 `poster/` 下自定义分组，输出与临时文件放在 `poster/exports/` 和 `poster/working/`。重要原件按需单独备份。
 3. `python -I -B scripts/archive.py status --quick` 快速盘点，去掉 `--quick` 可核对历史运行内容。`--remote` 检查私有附件元数据。日常改稿和补实验无需发布 Release。运行 `python -I -B -m unittest discover -s tests` 检验归档工具。
 
 ## 里程碑备份
@@ -157,9 +158,9 @@ def agents(cfg):
 
 Keep the outer research repository and all its Release assets private. Only {cfg["code"]}/ is a code submodule for independent reproduction. Pin a remotely obtainable commit. Never place private paths, credentials, manuscripts, personal notes or experimental logs in the code repository.
 
-Track main.tex in each registered manuscript directory, bibliographies, required templates, formal EPS, editable sources, recovery tools and verified small evidence. Do not track compiled manuscripts, Word drafts, raw experiment arrays, environments or local configuration. Keep run IDs immutable, receipts truthful and daily work independent of private Release publication. Use working/ at the project, manuscript and poster levels for local files. Check for unique inputs before cleanup.
+Track main.tex and, when present, main_zh.tex in each registered manuscript directory, bibliographies, required templates, formal EPS, editable sources, recovery tools and verified small evidence. Do not track compiled manuscripts, Word drafts, raw experiment arrays, environments or local configuration. Keep run IDs immutable, receipts truthful and daily work independent of private Release publication. Use working/ at the project, manuscript and poster levels for local files. Check for unique inputs before cleanup.
 
-Keep the outer repository private. Start the code remote as private and obtain explicit authorization before making it public. Keep poster sources under poster/ at each venue, with local deliveries in poster/exports/ and builds in poster/working/. Use archive/workspace.json to select the active paper. Freeze previous venues. Use review/round-NN/ for author responses and submissions/<stage>/ for exact deliveries. Keep only the latest PDF and an optional current Word draft at each venue root. Put older local documents in backups/, never in working/. At the end of scoped edits use the paper-workflow skill's workspace.py maintain preview and apply only safe in-scope moves. Check the result with workspace.py audit. Do not publish or remove originals as part of housekeeping.
+Keep the outer repository private. Start the code remote as private and obtain explicit authorization before making it public. Keep poster sources under poster/ at each venue, with local deliveries in poster/exports/ and builds in poster/working/. Use archive/workspace.json to select the active paper. Freeze previous venues. Use review/round-NN/ for author responses and submissions/<stage>/ for exact deliveries. Keep only the latest PDF or matched bilingual PDF pair and an optional current Word draft at each venue root. Put older local documents in backups/, never in working/. At the end of scoped edits use the paper-workflow skill's workspace.py maintain preview and apply only safe in-scope moves. Check the result with workspace.py audit. Do not publish or remove originals as part of housekeeping.
 
 Use the local date (YYYYMMDDvN) for authorized manuscript commits and matching PDF names. Preserve existing versions. Review the index and selected files before transmission. Commits, pushes, new branches, visibility changes, release publication and deletion each require explicit authorization. Never prune based on a local manifest alone.
 """
@@ -215,7 +216,7 @@ def seed(root, cfg, apply=False):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__)
+    p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     p.add_argument("--workspace", type=Path, required=True)
     p.add_argument("--repository", required=True, help="owner/private-repository")
     p.add_argument("--repository-id", type=int, help="GitHub numeric ID if known")

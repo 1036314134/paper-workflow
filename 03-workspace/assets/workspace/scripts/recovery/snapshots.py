@@ -234,8 +234,19 @@ def selected_paper(cfg, paper):
 
 def pdf_name(cfg, name, *, archived=False):
     # A recorded asset may have an old edition label. Never infer one for a new submission.
-    label = r"(?:_[A-Za-z0-9-]+)?" if archived else ""
+    label = r"(?:_[A-Za-z0-9-]+)?" if archived else r"(?:_(?:en|zh))?"
     return re.fullmatch(re.escape(cfg["pdf_prefix"]) + r"_[0-9]{8}_v[1-9][0-9]*" + label + r"\.pdf", name)
+
+
+def complete_editions(names):
+    """A version is either a single PDF or one matched pair. Never combine editions."""
+    groups = {}
+    for name in names:
+        match = re.fullmatch(r"(.+_[0-9]{8}_v[1-9][0-9]*)(?:_(en|zh))?\.pdf", name)
+        require(match, f"Invalid manuscript PDF edition: {name}")
+        groups.setdefault(match[1], set()).add(match[2])
+    for stem, langs in groups.items():
+        require(langs == {None} or langs == {"en", "zh"}, f"Incomplete or mixed PDF edition: {stem}")
 
 
 def pdf_owner(entries, name, *, archived=False):
@@ -549,19 +560,22 @@ def select(root, cfg, records, runs, extra, editions, paper=None):
         available = paper_files(root, cfg, paper)
         for edition in editions:
             edition_id(edition)
-            name = f'{entries[paper]["pdf_prefix"]}_{edition[:8]}_{edition[8:]}.pdf'
-            require(name in available, f"Missing PDF: {name}")
-            path = available[name]
-            check_publishable(path, name)
-            with path.open("rb") as f:
-                require(f.read(5) == b"%PDF-", f"Invalid PDF: {name}")
-                f.seek(max(0, path.stat().st_size - 1024))
-                require(b"%%EOF" in f.read(), f"Truncated PDF: {name}")
-            checksum = sha(path)
-            if name in old_pdf:
-                require(checksum == old_pdf[name], f"Published PDF changed. Use a new edition: {name}")
-            else:
-                pdfs[name] = path
+            stem = f'{entries[paper]["pdf_prefix"]}_{edition[:8]}_{edition[8:]}'
+            names = [stem + end for end in (".pdf", "_en.pdf", "_zh.pdf") if stem + end in available]
+            require(names, f"Missing PDF: {stem}.pdf")
+            complete_editions(names)
+            for name in names:
+                path = available[name]
+                check_publishable(path, name)
+                with path.open("rb") as f:
+                    require(f.read(5) == b"%PDF-", f"Invalid PDF: {name}")
+                    f.seek(max(0, path.stat().st_size - 1024))
+                    require(b"%%EOF" in f.read(), f"Truncated PDF: {name}")
+                checksum = sha(path)
+                if name in old_pdf:
+                    require(checksum == old_pdf[name], f"Published PDF changed. Use a new edition: {name}")
+                else:
+                    pdfs[name] = path
     return selected, pdfs
 
 
@@ -704,12 +718,18 @@ def prepare(root, cfg, records, tag, selected, pdfs, code_commit, chunk_size=CHU
     require(all(relative(n).startswith((RUNS, INBOX)) or original_member(entries, n)
                 for n in selected), "Invalid archive input")
     check_deliveries(io_root(root), entries, selected, check_sources=True)
+    complete_editions(pdfs)
     owners = {pdf_owner(entries, n) for n in pdfs}
     require(len(owners) <= 1 and all(n not in pdf_inventory(records) and p.name == n
                                     for n, p in pdfs.items()), "Invalid or duplicate PDF")
     require(len({key(n) for n in [*inventory(records), *selected]}) ==
             len(set(inventory(records)) | set(selected)), "Archive path case collision")
     require(0 < chunk_size <= 512 * 1024**2, "Unexpected part size")
+    history = pdf_inventory(records)
+    for name in pdfs:
+        stem = re.sub(r"(?:_(?:en|zh))?\.pdf$", "", name)
+        require(not any(stem + suffix in history for suffix in (".pdf", "_en.pdf", "_zh.pdf")),
+                f"PDF edition already recorded: {stem}")
     parent = records[-1] if records else None
     edition = local(root, "archive/paper/edition.json")
     stage = stage_path(root, tag)

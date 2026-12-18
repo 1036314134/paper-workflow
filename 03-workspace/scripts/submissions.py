@@ -169,6 +169,8 @@ def transfer(plan, args):
     base = s.local(plan.root, old)
     source = sorted(p.name for p in base.iterdir() if p.suffix.lower() == ".bib")
     source.append("main.tex")
+    if os.path.lexists(base / "main_zh.tex"):
+        source.append("main_zh.tex")
     for subtree in ("figures", "supplement"):
         for rel in s.walk(base, subtree):
             if allowed_in_paper_repo(rel):
@@ -227,6 +229,10 @@ def submission_version(record):
 def check_review_files(files):
     s.require(not {"response.tex", "response.md"} <= files,
               "Choose one editable response format. Keep the exact system text in submissions/")
+    for role in ("reviews", "response"):
+        for ext in (".md", ".tex"):
+            s.require(role + "_zh" + ext not in files or role + ext in files,
+                      f"Missing original for {role}_zh{ext}")
 
 
 def review(plan, args):
@@ -251,8 +257,8 @@ def review(plan, args):
                   f"Edition conflicts with the filed response for {name}")
     if before is None or record != json.loads(before):
         plan.add(base + "round.json", encoded(record), before)
-    for role in ("reviews", "response", "decision"):
-        src = getattr(args, role)
+    for role in ("reviews", "reviews_zh", "response", "response_zh", "decision"):
+        src = getattr(args, role, None)
         if not src:
             continue
         dest = role + src.suffix.lower()

@@ -4,9 +4,10 @@ import re
 
 ROUND = r"round-(?:0[1-9]|[1-9][0-9])"
 STAGE = rf"(?:initial|{ROUND}|camera-ready)"
-ROOT_FILES = ("main.tex", "*.bib", "*.cls", "*.bst", "*.sty")
-REVIEW_FILES = ("round.json", "reviews.md", "decision.md", "response.tex", "response.md", "references.bib")
-SUPPLEMENT_FILES = ("supplement.tex", "references.bib")
+ROOT_FILES = ("main.tex", "main_zh.tex", "*.bib", "*.cls", "*.bst", "*.sty")
+REVIEW_FILES = ("round.json", "reviews.md", "reviews_zh.md", "decision.md",
+                "response.tex", "response_zh.tex", "response.md", "response_zh.md", "references.bib")
+SUPPLEMENT_FILES = ("supplement.tex", "supplement_zh.tex", "references.bib")
 FIGURES = ("*.eps", "*.pptx")
 PAPER_SUPPORT_EXTS = {".bib", ".cls", ".bst", ".sty"}
 PAPER_FIG_EXTS = {".eps", ".pptx"}
@@ -85,7 +86,7 @@ def allowed_in_paper_repo(rel_posix, pdf_figures=()):
         return False
     parent = p.parent.as_posix()
     if parent == ".":
-        return p.name in {".gitignore", "main.tex"} or p.suffix.lower() in PAPER_SUPPORT_EXTS
+        return p.name in {".gitignore", "main.tex", "main_zh.tex"} or p.suffix.lower() in PAPER_SUPPORT_EXTS
     if p.parts[0] == "poster":
         if p.parts[1].lower() in POSTER_LOCAL or any(part.startswith(".") for part in p.parts[1:]):
             return False

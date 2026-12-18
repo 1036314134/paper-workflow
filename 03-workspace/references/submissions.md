@@ -8,7 +8,7 @@
 
 - 会议用简称加届次年份，期刊用简称加首次投稿年份。同一期刊跨年返修继续原目录，独立重投才加 `-02`。尚未选定目标可用 `Draft`。前缀在整个项目内唯一。
 - 使用 [init_workspace.py](../scripts/init_workspace.py) 或 `workspace.py init` 初始化。已有旧仓不可在原地重新初始化。无配置先按原项目规则工作，明确要求升级才走[隔离迁移](migration.md)。已有单稿配置可读取，不要仅改当前路径来丢弃旧稿归属。使用多投稿归档前核对项目内工具是否支持 `--paper`。
-- 新稿保持根层 `main.tex`、文献和模板。`figures/` 存放稿件自己的图件。选配 `supplement/supplement.tex`、`references.bib` 和 `supplement/figures/`。补充稿、回复中的本地图件按各自文档目录解析。
+- 新稿根层保存 `main.tex`、文献和模板。双语项目另放 `main_zh.tex`，可附 `supplement/supplement_zh.tex`。转投时已有的双语源稿一并复制。`figures/` 存放稿件自己的图件。选配 `supplement/supplement.tex`、`references.bib` 和 `supplement/figures/`。补充稿、回复中的本地图件按各自文档目录解析。
 
 ## 转投与状态
 
@@ -37,6 +37,8 @@ python -B $w review --workspace $root --round 1 --decision $decision
 | `figures/`、`references.bib` | 回复专用图件和文献 |
 
 `review` 只新增或复用同内容文件。日常润色已有回复时直接在所属轮次编辑和核验，不重复导入覆盖。同轮回复只维护一种可编辑格式，最终系统文本另放在投递原件中。已经归档的回执不可绑定到其他版号。真实意见和回复仅存于获准的私有位置。稿件提交工具仅适用于论文目录内的独立修改，涉及主仓配置和索引时按[版本与归档](paper-commit.md)处理。
+
+双语审稿材料可以附加 `--reviews-zh reviews_zh.md` 和 `--response-zh response_zh.tex`。译稿须有同轮同扩展名原件。回复可用 Markdown 或 TeX，同一轮只保留一种可编辑格式。
 
 ## 会议海报
 
@@ -67,7 +69,7 @@ python -B $w submit --workspace $root --stage round-01 --date 2024-12-13 --versi
    python -B $w audit --workspace $root
    ```
 
-3. 每个投稿根层仅保留最新的一份 PDF 和可选的一份 Word。文件采用 `<Prefix>_YYYYMMDD_v<N>.pdf`，Word 可用同名的 `.docx`。Word 按需生成，独立取最新已存在版本，版号可以落后于 PDF。旧文档和原 `working/manuscript_backups/` 中的文档原名平铺到 `backups/`，不进 Git，保留批注和字节。歧义时根据实际交付稿明确 `--keep-word "review.docx"`，不能只按修改时间猜。文档锁、同名冲突、版号歧义或已被跟踪时先保全并解决冲突。确认无需处理后重跑相同预览，应无新增文件或移动。只需针对某个明确的旧投稿整理文档时，可单独使用 `paper_pdfs.py --repo <PaperDir> --prefix <Prefix> --organize`。
+3. 每个投稿根层仅保留最新的一版 PDF 和可选的一份 Word。双语 PDF 采用[同版配对命名](paper-commit.md)。单语 PDF 采用 `<Prefix>_YYYYMMDD_v<N>.pdf`，Word 可用同名的 `.docx`。Word 按需生成，独立取最新已存在版本，版号可以落后于 PDF。旧文档和原 `working/manuscript_backups/` 中的文档原名平铺到 `backups/`，不进 Git，保留批注和字节。歧义时根据实际交付稿明确 `--keep-word "review.docx"`，不能只按修改时间猜。文档锁、同名冲突、版号歧义或已被跟踪时先保全并解决冲突。确认无需处理后重跑相同预览，应无新增文件或移动。只需针对某个明确的旧投稿整理文档时，可单独使用 `paper_pdfs.py --repo <PaperDir> --prefix <Prefix> --organize`。
 4. 仅补实验时用 `maintain --workspace $root --experiments-only --run <ID> --derive metrics.csv` 预览，核实后应用。仅复制明确选择并已核实的 CSV、JSON、JSONL，可重复传入 `--derive`。保留原始运行。缺项或失败不覆盖已确认数据。实验任务不改稿或调整投稿索引。
 5. `audit` 检查所有投稿、根层和实验目录杂项、轮次、索引、文档和投递清单。另用 `audit_workspace_layout.py --layout private --mode verify --workspace <Root> --code-repo <CodeRepo>` 核实完整 Git 边界、跟踪文件和代码发布条件。未登记多个投稿的旧工程显式传 `--paper-repo`。两项都不替代真实编译或复算。
 6. 从项目根运行 `python -I -B scripts/archive.py status --quick --json`，仅对照路径和本地清单。大批正式实验、首投、返修结束、转投前或终稿等约定节点，按[增量备份](daily-maintenance.md)核对变更、准备并验证增量。标签可用 `20241213-VenueA-rebuttal-r1`。有明确发布授权时再按相应仓库、标签和附件范围执行私有发布并重新下载核验。只做了本地检查时如实说明。无变更不重复归档，检查结果直接返回，不往项目写过程报告。

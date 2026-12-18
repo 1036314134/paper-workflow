@@ -15,11 +15,18 @@ from recovery import snapshots as s
 from recovery.github_release import check_code, downloads
 
 
-def verify_code(cfg):
+def verify_code(cfg, restore_readme=False):
     pin = check_code(ROOT, cfg)
     code = ROOT / cfg["code"]
     s.require(not s.git(code, "status", "--porcelain", "--untracked-files=no"),
               "Tracked code has changed since checkout")
+    if restore_readme:
+        readme = s.local(ROOT, "archive/README.zh-CN.md")
+        name = "README.zh-CN.md"
+        s.require(readme.is_file() and s.git(code, "check-ignore", name) == name,
+                  "Local translation must exist in the archive and be ignored by the code repository")
+        with readme.open("rb") as src:
+            s.install(s.local(code, name), src, s.sha(readme))
     print("Code at", pin, flush=True)
     return pin
 
@@ -44,10 +51,13 @@ def main():
     p.add_argument("--target", type=Path, help="Separate data destination for assets, archive or pdf modes")
     p.add_argument("--version", help="YYYYMMDDvN Git edition or inclusive private archive tag")
     p.add_argument("--paper", help="Limit --mode pdf to one registered manuscript, e.g. papers/VenueA")
+    p.add_argument("--restore-local-readme", action="store_true", help="Recover ignored README.zh-CN.md")
     args = p.parse_args()
     cfg = s.config(ROOT)
     mode = resolve_mode(args.mode, args.version)
     s.require(args.paper is None or mode == "pdf", "--paper filters --mode pdf only")
+    s.require(not args.restore_local_readme or mode in ("research", "full"),
+              "--restore-local-readme requires research or full mode")
     data_only = mode in {"archive", "pdf", "assets"}
     s.require(not args.target or data_only, "Use --target only for archive, pdf or assets")
     s.require(not args.output or not data_only, "Use --output only for builds")
@@ -59,7 +69,7 @@ def main():
             s.require(s.local(ROOT, "scripts/recovery/" + script).is_file(),
                       f"This project needs a scripts/recovery/{script} adapter first")
     if mode in ("research", "full"):
-        pin = verify_code(cfg)
+        pin = verify_code(cfg, args.restore_local_readme)
     if data_only or mode == "full":
         chain = s.through(s.snapshots(ROOT, cfg), args.version)
         s.require(chain, "No archive manifests. Use --mode research for Git-only recovery.")

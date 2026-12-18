@@ -13,6 +13,9 @@ import unicodedata
 from tempfile import NamedTemporaryFile
 
 SKILL = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SKILL))
+from library_paths import local, home
+
 COMMON = {
     "typeface": ("Arial", "Calibri", "Helvetica", "Times New Roman", "Georgia",
                  "DejaVu Sans", "DejaVu Serif", "Liberation Sans", "Liberation Serif",
@@ -84,16 +87,90 @@ def draft(path: str) -> dict:
 
 
 def library() -> Path:
-    home = Path(os.environ.get("PAPER_WORKFLOW_HOME") or Path.home() / ".paper-workflow").expanduser()
-    if not home.is_absolute():
-        raise ValueError("PAPER_WORKFLOW_HOME must be an absolute, private directory")
-    home = home.resolve()
-    root = (home / "styles").resolve()
-    if root.parent != home or root.name != "styles" or root.is_relative_to(SKILL):
-        raise ValueError("Keep styles in a separate directory outside the installed skill")
-    if any((p / "SKILL.md").is_file() or (p / ".git").exists() for p in (root, *root.parents)):
-        raise ValueError("Use a private directory outside installed skills and repositories")
+    root = local("styles")
+    if root.exists() and not root.is_dir():
+        raise ValueError("Expected a local styles directory")
     return root
+
+
+def settings():
+    path = local("02-figures/style-picker/catalog.json")
+    data = json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else {}
+    if (not isinstance(data, dict) or set(data) - {"scenes", "defaults"}
+            or any(not isinstance(v, dict) for v in data.values())):
+        raise ValueError("Invalid local scene index")
+    return data
+
+
+def default_style(kind):
+    selector = settings().get("defaults", {}).get(kind)
+    if selector is not None and type(selector) not in (int, str):
+        raise ValueError("Invalid default style")
+    return selector
+
+
+def _text(value):
+    return isinstance(value, str) and 0 < len(value) <= 480 and value.isprintable()
+
+
+def _asset(value, extensions):
+    if not _text(value) or Path(value).suffix.lower() not in extensions or not local(value).is_file():
+        raise ValueError("Missing or invalid library asset")
+
+
+def _audit(options):
+    if not isinstance(options, dict):
+        raise ValueError("Invalid audit settings")
+    for key, value in options.items():
+        if key == "forbid_all_round_rect":
+            ok = type(value) is bool
+        elif key in ("max_round_rect_ratio", "min_stroke_pt"):
+            ok = type(value) in (float, int) and 0 <= value <= (1 if key == "max_round_rect_ratio" else 100)
+        elif key in ("max_base_tiers", "max_non_math_fonts"):
+            ok = type(value) is int and 1 <= value <= 100
+        elif key in ("allowed_inks", "forbidden_fonts"):
+            ok = isinstance(value, list) and all(_text(x) for x in value)
+            if ok and key == "allowed_inks":
+                ok = all(COLOR.fullmatch("#" + x.removeprefix("#")) for x in value)
+        else:
+            ok = False
+        if not ok:
+            raise ValueError(f"Invalid audit field: {key}")
+
+
+def validate_details(details, kind):
+    """Optional local metadata never changes which files may be executed."""
+    if not isinstance(details, dict):
+        raise ValueError("Expected a details object")
+    for key, value in details.items():
+        if key in ("id", "name", "use", "cue"):
+            ok = _text(value)
+        elif key == "aliases":
+            ok = isinstance(value, list) and all(_text(x) for x in value)
+        elif key == "guide":
+            _asset(value, {".md"})
+            continue
+        elif key == "samples" and isinstance(value, dict):
+            for file in value:
+                _asset(file, {".png", ".jpeg", ".jpg", ".webp"})
+            ok = all(_text(x) for x in value.values())
+        elif key == "audit" and kind == "concept":
+            _audit(value)
+            continue
+        elif key == "preset" and kind == "data":
+            _asset(value, {".mplstyle"})
+            continue
+        elif key == "hatches" and kind == "data":
+            ok = isinstance(value, list) and bool(value) and all(
+                isinstance(x, str) and re.fullmatch(r"[/\\|+xoO.*-]{0,12}", x) for x in value)
+        elif key == "bar_edge" and kind == "data":
+            ok = _text(value) and COLOR.fullmatch(value)
+        elif key in ("dot_size", "hollow_edge_width", "zorder_base") and kind == "data":
+            ok = type(value) in (float, int) and 0 < value < 1000
+        else:
+            ok = False
+        if not ok:
+            raise ValueError(f"Invalid detail field: {key}")
 
 
 def _name(name):
@@ -111,13 +188,23 @@ def _number(text):
     return int(match[1]) if match else None
 
 
+def aliases(row):
+    d = row.get("details", {})
+    yield row["name"]
+    yield from (d[k] for k in ("id", "name") if k in d)
+    yield from d.get("aliases", [])
+    for file, label in d.get("samples", {}).items():
+        yield Path(file).stem
+        yield label
+
+
 def _by_name(rows, name):
     # Older catalogs may distinguish names by spaces or character width.
     for row in rows:
         if row["name"].casefold() == name.casefold():
             return row
     key = _key(name)
-    matches = [r for r in rows if _key(r["name"]) == key]
+    matches = [r for r in rows if any(_key(a) == key for a in aliases(r))]
     if len(matches) > 1:
         raise ValueError("Ambiguous style name; specify the exact name or number")
     return matches[0] if matches else None
@@ -127,7 +214,7 @@ def _read(path: Path) -> dict:
     if path.is_symlink() or path.resolve().parent != library():
         raise ValueError("Invalid local style path")
     entry = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(entry, dict) or set(entry) != {"schema", "number", "revision", "name", "visual"}:
+    if not isinstance(entry, dict) or set(entry) - {"details"} != {"schema", "number", "revision", "name", "visual"}:
         raise ValueError("Invalid local style record")
     n, v = entry["number"], entry["revision"]
     if (entry["schema"] != 1 or type(n) is not int or type(v) is not int or min(n, v) < 1
@@ -135,6 +222,7 @@ def _read(path: Path) -> dict:
         raise ValueError("Invalid profile number, version or schema")
     _name(entry["name"])
     validate(entry["visual"])
+    validate_details(entry.get("details", {}), entry["visual"]["kind"])
     return entry
 
 
@@ -195,7 +283,7 @@ def visual(style, kind: str) -> dict:
     return resolve(str(style), kind)["visual"]
 
 
-def save(spec: dict, name: str, *, confirmed=False, revise=False) -> dict:
+def save(spec: dict, name: str, *, confirmed=False, revise=False, details=None) -> dict:
     if not confirmed:
         raise ValueError("Saving requires explicit confirmation of this style")
     validate(spec)
@@ -208,11 +296,19 @@ def save(spec: dict, name: str, *, confirmed=False, revise=False) -> dict:
         raise ValueError("Name already exists; use --revise" if old else "No style to revise")
     if old and old["visual"]["kind"] != spec["kind"]:
         raise ValueError("Cannot change the figure kind of a saved style")
-    if old and old["visual"] == spec:
+    if details is None:
+        details = old.get("details", {}) if old else {}
+    validate_details(details, spec["kind"])
+    if old and old["visual"] == spec and old.get("details", {}) == details:
         return old
     n = old["number"] if old else max((r["number"] for r in current), default=0) + 1
     version = old["revision"] + 1 if old else 1
     result = dict(schema=1, number=n, revision=version, name=old["name"] if old else name, visual=spec)
+    if details:
+        result["details"] = details
+        used = {_key(a) for r in current if r != old for a in aliases(r)}
+        if any(_key(a) in used for a in aliases(result)):
+            raise ValueError("Conflicting local alias")
     root = library()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     # Publish a complete record without overwriting a concurrent save or an earlier revision.
@@ -290,6 +386,7 @@ def main():
     store.add_argument("--draft", required=True, help="Visual JSON file or - for stdin")
     store.add_argument("--name", required=True)
     store.add_argument("--confirm", action="store_true", required=True)
+    store.add_argument("--details", type=Path, help="Complete optional local details JSON")
     store.add_argument("--revise", action="store_true")
     view = commands.add_parser("preview")
     source = view.add_mutually_exclusive_group(required=True)
@@ -306,10 +403,11 @@ def main():
     elif args.action == "history":
         result = history(args.selector)
     elif args.action == "save":
-        result = save(draft(args.draft), args.name, confirmed=args.confirm, revise=args.revise)
+        extra = json.loads(args.details.read_text(encoding="utf-8-sig")) if args.details else None
+        result = save(draft(args.draft), args.name, confirmed=args.confirm, revise=args.revise, details=extra)
     else:
         from style_preview import gallery, preview
-        if args.out.resolve().is_relative_to(SKILL) or args.out.resolve().is_relative_to(library()):
+        if args.out.resolve().is_relative_to(SKILL) or args.out.resolve().is_relative_to(home()):
             raise ValueError("Write previews outside the skill and the catalog")
         if args.action == "gallery":
             rows = history(args.history, args.kind) if args.history is not None else catalog(args.kind)

@@ -34,7 +34,7 @@ python -B "<SkillDir>/03-workspace/scripts/paper_commit.py" begin --repo "<Paper
 
 ## 正文、作者回复与归档边界
 
-先按[投稿与整理](submissions.md)选中投稿。主稿 `main.tex`始终维护在该目录根层。回复用 `review/round-NN/`，补充稿用 `supplement/`，两类均可独立使用各自的 `figures/`。只有正文变更才重新分配主稿版号。仅修改回复或登记投稿时不要创建无关的正文版本。涉及主仓索引、配置和投递清单的跨目录修改按实际范围另行核对，不能塞入仅处理稿件目录的提交。Word、投稿附件和历史文档都在本地保留，若需原样恢复则逐件选入私有备份。
+先按[投稿与整理](submissions.md)选中投稿。主稿 `main.tex` 维护在该目录根层。回复用 `review/round-NN/`，补充稿用 `supplement/`，两类均可独立使用各自的 `figures/`。只有正文变更才重新分配主稿版号。仅修改回复或登记投稿时不要创建无关的正文版本。涉及主仓索引、配置和投递清单的跨目录修改按实际范围另行核对，不能塞入仅处理稿件目录的提交。Word、投稿附件和历史文档都在本地保留，若需原样恢复则逐件选入私有备份。
 
 ## PDF 本地归档
 
@@ -44,13 +44,21 @@ python -B "<SkillDir>/03-workspace/scripts/paper_commit.py" begin --repo "<Paper
 python -B "<SkillDir>/03-workspace/scripts/paper_pdfs.py" --repo "<PaperDir>" --prefix "<Prefix>" --pdf "<PaperDir>/working/latex_build/main.pdf"
 ```
 
+双语稿在同目录维护 `main.tex` 和 `main_zh.tex`。编译到不同子目录，检查通过后将上一条命令中的 `--pdf` 及其参数替换为以下两项。
+
+~~~text
+--en "<PaperDir>/working/latex_build/en/main.pdf" --zh "<PaperDir>/working/latex_build/zh/main_zh.pdf"
+~~~
+
+双语版按同一日期和序号生成 `<Prefix>_YYYYMMDD_v<N>_en.pdf` 与 `<Prefix>_YYYYMMDD_v<N>_zh.pdf`。单语稿和成对稿可分别保留在不同历史版次。遇到缺页、孤立语种、同版混用两种命名或 Word 版本归属不清时，先核对原件。保留批注稿可用 `--keep-word <完整文件名>`。旧译稿来自 Markdown 或 Word 时，保留原件，先核对公式、图表、编号、批注和引用，再纳入新增 TeX 稿。旧稿停止跟踪需要单独核对与授权，不在常规提交中处理。
+
 默认只预览。核对 `current` 和 `backups`。工具会将无法识别的 PDF 列在 `unmanaged` 中并保留原位。使用工作区模板时，若这些文件留在投稿目录根层，`workspace.py audit` 会报告待整理。先核对归属，经授权后将历史稿件存入 `backups/`，将实际提交的原件存入对应的 `submissions/` 子目录，保留原名并避免覆盖。
 
-确认预览后，在同一命令末尾加 `--apply` 才会写入。只传入本轮 `working/latex_build/` 下的一份 PDF。工具检查文件头尾及 Git 忽略状态，按[工作区规范](../MODULE.md)取号。新稿写入后才移动旧稿。仅将前缀完全一致且以 `_YYYYMMDD_vN.pdf` 结尾的文件及省略 `_vN` 的旧稿作为已有版次。其他历史命名先人工确认归属。归档前仍需核对正文和渲染质量。
+确认预览后，在同一命令末尾加 `--apply` 才会写入。只传入本轮 `working/latex_build/` 下已验收的 PDF。工具检查文件头尾及 Git 忽略状态，按[工作区规范](../MODULE.md)取号。新稿写入后才移动旧稿。仅识别前缀完全一致、按本节单语或双语规则命名的 PDF 及省略 `_vN` 的旧稿。其他历史命名先人工确认归属。归档前仍需核对正文和渲染质量。
 
 以实际执行返回的 `version` 为准。核对主目录最新版和列出的备份均存在、未入 Git。已用项目脚本归档时跳过本命令。仅试编译时不归档。
 
-版本采用本地日期 `YYYYMMDDvN`。从所属 Git 仓当前提交可达的版本摘要，以及本稿主目录、`backups/` 与旧 `working/manuscript_backups/` 中当日稿件取最大序号后加一。首次为 `v1`，符合格式但缺序号的同日旧稿按 `v1` 计。私有主仓含多个稿件时，当前工具在同一分支上共享提交摘要的序号。`--apply` 会重新取号，预览编号不能预先认定为最终结果。版本有冲突时停止并重新核对，不覆盖已保存的文件。
+版本默认采用本地日期 `YYYYMMDDvN`。不同机器需要统一时区时可指定 `--utc-offset 8` 等整数小时偏移。从所属 Git 仓当前提交可达的版本摘要，以及本稿主目录、`backups/` 与旧 `working/manuscript_backups/` 中当日稿件取最大序号后加一。首次为 `v1`，符合格式但缺序号的同日旧稿按 `v1` 计。私有主仓含多个稿件时，当前工具在同一分支上共享提交摘要的序号。`--apply` 会重新取号，预览编号不能预先认定为最终结果。版本有冲突时停止并重新核对，不覆盖已保存的文件。
 
 新布局要求忽略规则来自已经跟踪的私有主仓根或论文目录 `.gitignore`。先建立并核实忽略规则，不能用个人全局忽略文件代替。首次搭建尚未具备完整 Git 边界、固定子模块或已跟踪的忽略规则时，先进行隔离编译核对，不将未完成的归档标记为成功。编译失败或目标处已存在同名文件时，保持此前稿件和现有备份不变。
 

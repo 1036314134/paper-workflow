@@ -4,6 +4,7 @@ from collections import defaultdict
 import hashlib
 import io
 import json
+import os
 from pathlib import PurePosixPath, PureWindowsPath
 import re
 import stat
@@ -26,7 +27,7 @@ PATH_RULE = re.compile(r"""(?ix)
     (?:^|[`'"\s=(])/(?:home|users)/[^/\s]+/|
     (?:\.\.[/\\]+)+(?:shared|resources|work(?:ing)?|experiments|private|artifacts)(?:\b|[/\\])""")
 LOCAL_README = re.compile(r"""configs[/\\][^\s`"']+\.local\.[\w]+""")
-EXTERNAL_IMPORT = re.compile(r"^\s*(?:from|import)\s+(work(?:ing)?|experiments|shared|resources|private_data)(?:\.|\s|$)")
+EXTERNAL_IMPORT = re.compile(r"^\s*(?:from|import)\s+(work(?:ing)?|experiments|shared|resources|private_data)(?:\.|\s|$)", re.I)
 OUTER_RUN = re.compile(r"""(?:\.\.[/\\]|WORKSPACE_ROOT|OUTER_ROOT|_LEGACY|/\s*["'])[^#\n]{0,60}experiments[/\\]runs""", re.I)
 
 
@@ -313,7 +314,7 @@ def acquisitions(sources, model_rows, explicit, readme, finding):
     return results
 
 
-def audit_release(repo, tracked, ignore_check):
+def audit_release(repo, tracked, ignore_check, *, archived_zh=None):
     """tracked maps git ls-files names to modes; ignore_check verifies repository rules."""
     findings = []
     def finding(severity, code, message, paths):
@@ -413,16 +414,30 @@ def audit_release(repo, tracked, ignore_check):
             finding("error", "release.required", message, [rel])
     if not scripts:
         finding("error", "release.experiments", "No tracked Python experiment entry points identified", ["scripts/"])
-    text = texts.get("README.md", "")
-    documented = sorted(p for p in scripts if p in text)
-    modules = set(re.findall(r"\bpython(?:3)?\s+(?:-B\s+)?-m\s+([a-zA-Z_]\w*(?:\.\w+)+)", text))
-    commands = sorted(m for m in modules if "src/" + m.replace(".", "/") + ".py" in files or
-                      m.replace(".", "/") + ".py" in files)
-    if not any(p in text for p in examples) or not (documented or commands):
-        finding("error", "readme.commands", "Document quickstart and full experiment command paths", ["README.md"])
+    manuals = {"README.md": texts.get("README.md", "")}
+    # A private archive copy explicitly opts into the translated README checks.
+    if archived_zh is not None:
+        zh = "README.zh-CN.md"
+        translated = local_file(repo, zh)
+        if zh in tracked or not ignore_check(zh):
+            finding("error", "readme.local", "Ignore the local translation in the code repository", [zh])
+        if os.path.lexists(repo / zh) and (not translated or
+                translated.read_bytes().replace(b"\r\n", b"\n") != archived_zh.read_bytes().replace(b"\r\n", b"\n")):
+            finding("error", "readme.archive_mismatch", "Local translation differs from private archive",
+                    [zh, "archive/" + zh])
+        manuals[zh] = archived_zh.read_text(encoding="utf-8-sig")
+    documented, commands = {}, {}
+    for path, text in manuals.items():
+        documented[path] = sorted(p for p in scripts if p in text)
+        modules = set(re.findall(r"\bpython(?:3)?\s+(?:-B\s+)?-m\s+([a-zA-Z_]\w*(?:\.\w+)+)", text))
+        commands[path] = sorted(m for m in modules if "src/" + m.replace(".", "/") + ".py" in files or
+                                m.replace(".", "/") + ".py" in files)
+        if not any(p in text for p in examples) or not (documented[path] or commands[path]):
+            finding("error", "readme.commands", "Document quickstart and full experiment command paths", [path])
+    if archived_zh is not None and (documented["README.md"] != documented[zh] or commands["README.md"] != commands[zh]):
+        finding("warning", "readme.parity", "English and Chinese documentation name different experiment entry points", list(manuals))
     evidence = {"tracked_files":len(tracked), "data":data, "implementations":sources, "model_acquisition":weights,
-                "optional_dependencies":extras, "documented_scripts":{"README.md":documented},
-                "documented_modules":{"README.md":commands}, "examples":examples,
+                "optional_dependencies":extras, "documented_scripts":documented, "documented_modules":commands, "examples":examples,
                 "scope":"Static candidates require paper-table reconciliation, isolated registry imports, "
                          "weight-load/forward checks, and end-to-end execution."}
     return {"findings":findings, "evidence":evidence}

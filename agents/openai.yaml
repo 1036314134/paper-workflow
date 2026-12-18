@@ -1,6 +1,6 @@
 interface:
   display_name: "科研论文工作流"
-  short_description: "从规划、实验和写作到制图、排版与审稿，支持范文和参考图的风格学习与本地复用"
+  short_description: "从文献核验、写作与绘图到结果复算、投稿和返修，支持从范文与参考图学习个人风格"
   default_prompt: "请用 $paper-workflow 处理本轮研究材料，遵守我的稿件范围和投稿要求。"
 
 policy:

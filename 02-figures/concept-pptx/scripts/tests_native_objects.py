@@ -268,6 +268,76 @@ class StyleAuditTests(unittest.TestCase):
         self.assertEqual(len(warnings), 1)
         self.assertIn('ellipse', warnings[0])
 
+    def test_saved_audit_is_versioned_and_scoped(self):
+        spec = {'kind': 'concept', 'shadow': 'none'}
+        checks = {'allowed_inks': ['#aabbcc', '12F345'], 'forbidden_fonts': ['family0'],
+                  'max_round_rect_ratio': 0.25}
+        entry = {'visual': spec, 'details': {'audit': checks}}
+        nodes = self.nodes.replace('prst="rect"', 'prst="roundRect"', 2)
+        nodes = nodes.replace('<a:latin', '<a:solidFill><a:srgbClr val="AABBCC"/></a:solidFill><a:latin')
+        nodes = nodes.replace('val="AABBCC"', 'val="765432"', 1)
+        nodes = nodes.replace('</p:spPr>', '<a:effectLst><a:outerShdw/></a:effectLst></p:spPr>', 1)
+        self.write_slide(nodes)
+        with patch('figure_profiles.resolve', return_value=entry) as resolve:
+            warnings = audit.audit_pptx(self.path, 'Sample@3')['warnings']
+            resolve.assert_called_once_with('Sample@3', 'concept')
+            self.assertEqual(len(warnings), 4)
+            for text in ('Family0', '765432', 'roundRect', 'shadows'):
+                self.assertIn(text, ' '.join(warnings))
+            self.assertNotIn('AABBCC', ' '.join(warnings))
+            self.assertEqual(len(audit.audit_pptx(self.path, spec)['warnings']), 1)
+            self.assertFalse(audit.audit_pptx(self.path)['warnings'])
+            self.assertEqual(resolve.call_count, 1)
+
+    def test_round_rect_threshold_and_strict_prohibition(self):
+        self.write_slide(self.nodes.replace('prst="rect"', 'prst="roundRect"', 4))
+        for rules, expected in [({'max_round_rect_ratio': 1}, 0),
+                                ({'max_round_rect_ratio': 0.75}, 1),
+                                ({'max_round_rect_ratio': 0, 'forbid_all_round_rect': True}, 1)]:
+            entry = {'visual': {'kind': 'concept', 'flow': 'vertical'}, 'details': {'audit': rules}}
+            with patch('figure_profiles.resolve', return_value=entry):
+                warnings = audit.audit_pptx(self.path, 2)['warnings']
+                self.assertEqual(len(warnings), expected)
+                if rules.get('forbid_all_round_rect'):
+                    self.assertIn('none are allowed', warnings[0])
+
+    def test_cli_limits_override_only_the_selected_fields(self):
+        rules = {'max_base_tiers': 6, 'max_non_math_fonts': 1, 'min_stroke_pt': 0.3}
+        entry = {'visual': {'kind': 'concept', 'flow': 'vertical'}, 'details': {'audit': rules}}
+        report_path = self.path.with_suffix('.json')
+        args = ['audit_pptx_style.py', str(self.path), '--style', 'Sample', '--min-stroke-pt', '0',
+                '--max-non-math-fonts', '3', '--json', str(report_path), '--strict']
+        with patch('figure_profiles.resolve', return_value=entry):
+            with patch('sys.argv', args), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(audit.main(), 0)
+            report = json.loads(report_path.read_text(encoding='utf-8'))
+            self.assertEqual(len(report['warnings']), 1)
+            self.assertIn('font sizes', report['warnings'][0])
+            self.assertEqual(len(audit.audit_pptx(self.path, 'Sample')['warnings']), 3)
+
+    def test_invalid_audit_settings(self):
+        for rules in [{'allowed_inks': ['777']}, {'max_round_rect_ratio': -0.5},
+                      {'forbid_all_round_rect': 'true'}, {'forbidden_fonts': 'Family'},
+                      {'min_stroke_pt': float('nan')}, {'max_non_math_fonts': 2.5}]:
+            entry = {'visual': {'kind': 'concept', 'flow': 'vertical'}, 'details': {'audit': rules}}
+            with patch('figure_profiles.resolve', return_value=entry), self.assertRaises(ValueError):
+                audit.audit_pptx(self.path, 'Sample')
+
+    def test_pinned_library_revision_and_empty_library(self):
+        home = self.path.parent / 'local'
+        with patch.dict('os.environ', PAPER_WORKFLOW_HOME=str(home)):
+            self.assertFalse(audit.audit_pptx(self.path)['warnings'])
+            self.assertFalse(home.exists())
+            spec = {'kind': 'concept', 'flow': 'horizontal'}
+            checks = {'id': 'sample', 'audit': {'max_base_tiers': 6}}
+            audit.figure_profiles.save(spec, 'Test', confirmed=True, details=checks)
+            audit.figure_profiles.save(spec, 'Test', confirmed=True, revise=True, details={'id': 'sample'})
+            self.assertEqual(len(audit.audit_pptx(self.path, 'sample@1')['warnings']), 1)
+            self.assertFalse(audit.audit_pptx(self.path, '1')['warnings'])
+            self.assertFalse(audit.audit_pptx(self.path, spec)['warnings'])
+            with self.assertRaises(ValueError):
+                audit.audit_pptx(self.path, 'Unknown')
+
     def test_resizing_and_possible_provenance_are_always_checked(self):
         for tag in ('normAutofit', 'spAutoFit'):
             with self.subTest(tag=tag):

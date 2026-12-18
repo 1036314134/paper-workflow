@@ -214,7 +214,7 @@ def commit(repo, plan, baseline, expected, version):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("action", choices=("begin", "check", "commit"))
     parser.add_argument("--repo", required=True, type=Path, help="manuscript directory, not the workspace root")
     parser.add_argument("--plan", required=True, type=Path)

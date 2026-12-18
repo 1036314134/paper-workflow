@@ -61,7 +61,7 @@ python -I -B scripts/restore.py --mode full --output working/full-check
 `<WorkspaceRoot>/` 为私有研究主仓，`<CodeRepo>/` 是唯一的公开复现代码子模块。`papers/<venue>/` 是由主仓跟踪的普通稿件目录。代码仓只保存公开复现所需的实现、真实数据与来源、基线、模型适配和实验入口。不得把论文、研究文档、私有配置、测试、运行目录、助手会话和凭据纳入公开仓。
 
 - 稿件维护 `main.tex`、文献、模板、正式矢量 EPS 和非实验图对应的可编辑 PPTX。更新主稿后在独立构建目录编译，核对引用、图文、数据和术语。本轮明确要求定稿排版时，对最新投稿版本执行严格检查。
-- 编译检查通过后按本地日期取号。PDF 文件名为 `<Prefix>_YYYYMMDD_v<N>.pdf`。旧稿及旧 Word 原名进入 `backups/`，不覆盖同名文件。编译稿和缓存不进入 Git。需要逐字节保存的原件按授权另存私有版本附件，并核实恢复。
+- 编译检查通过后按本地日期取号。单语 PDF 文件名为 `<Prefix>_YYYYMMDD_v<N>.pdf`。双语稿增加 `main_zh.tex`，两种 PDF 分别在扩展名前加 `_en` 和 `_zh`，必须同版。旧稿及旧 Word 原名进入 `backups/`，不覆盖同名文件。编译稿和缓存不进入 Git。需要逐字节保存的原件按授权另存私有版本附件，并核实恢复。
 - 获准提交后、改稿前，指定稿件目录运行 `paper_commit.py begin`，在主仓外保留本轮独立预期稿。完成后运行 `check`，获准且校验通过时可使用 `commit`，摘要采用与 PDF 对应的 `YYYYMMDDvN`。有既有修改、额外暂存、子模块变动或无法隔离的内容时保留工作，跳过提交。
 - 原始实验输出归 `experiments/runs/<UTC-run-id>/`，选定轻量结果和制图输入归 `experiments/derived/`，科研协议归 `docs/`。可在本机只读复用已核实的共享资源。公开复现和私有恢复均不得依靠旧机器路径、共享卷或隐含缓存。
 - 变更代码、稿件或归档时，核对固定提交和版本附件的一致性。远端更新后在新位置实测恢复。相同文件校验后复用，不同文件保留并报告冲突。提交、推送、额外分支、发布附件、传输敏感数据、改写历史和清理原件分别按用户明确授权处理。
@@ -76,6 +76,7 @@ python -I -B scripts/restore.py --mode full --output working/full-check
 /working/
 !/.gitignore
 !/main.tex
+!/main_zh.tex
 !/*.bib
 !/*.cls
 !/*.bst
@@ -112,6 +113,7 @@ python -I -B scripts/restore.py --mode full --output working/full-check
 !/supplement/
 /supplement/*
 !/supplement/supplement.tex
+!/supplement/supplement_zh.tex
 !/supplement/references.bib
 !/supplement/figures/
 /supplement/figures/*
@@ -123,9 +125,12 @@ python -I -B scripts/restore.py --mode full --output working/full-check
 /review/round-0[1-9]/*
 !/review/round-0[1-9]/round.json
 !/review/round-0[1-9]/reviews.md
+!/review/round-0[1-9]/reviews_zh.md
 !/review/round-0[1-9]/decision.md
 !/review/round-0[1-9]/response.tex
+!/review/round-0[1-9]/response_zh.tex
 !/review/round-0[1-9]/response.md
+!/review/round-0[1-9]/response_zh.md
 !/review/round-0[1-9]/references.bib
 !/review/round-0[1-9]/figures/
 /review/round-0[1-9]/figures/*
@@ -135,9 +140,12 @@ python -I -B scripts/restore.py --mode full --output working/full-check
 /review/round-[1-9][0-9]/*
 !/review/round-[1-9][0-9]/round.json
 !/review/round-[1-9][0-9]/reviews.md
+!/review/round-[1-9][0-9]/reviews_zh.md
 !/review/round-[1-9][0-9]/decision.md
 !/review/round-[1-9][0-9]/response.tex
+!/review/round-[1-9][0-9]/response_zh.tex
 !/review/round-[1-9][0-9]/response.md
+!/review/round-[1-9][0-9]/response_zh.md
 !/review/round-[1-9][0-9]/references.bib
 !/review/round-[1-9][0-9]/figures/
 /review/round-[1-9][0-9]/figures/*
@@ -222,6 +230,7 @@ python -I -B scripts/restore.py --mode full --output working/full-check
 !/archive/pdf.json
 !/archive/history.json.gz
 !/archive/workspace.json
+!/archive/README.zh-CN.md
 !/archive/snapshots/
 /archive/snapshots/*
 !/archive/snapshots/*.json.gz

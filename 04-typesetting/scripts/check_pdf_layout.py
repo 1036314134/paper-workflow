@@ -160,7 +160,8 @@ def is_prose_paragraph(vlines: list[dict], target_col_width: float) -> bool:
     return True
 
 
-def paragraph_tails(vlines: list[dict], width: float, page: int, min_ratio: float) -> list[dict]:
+def paragraph_tails(vlines: list[dict], width: float, page: int, min_ratio: float,
+                    min_last_line_words: int = 0) -> list[dict]:
     """Measure the last line against the effective column, not the longest line in its block."""
     if not is_prose_paragraph(vlines, width):
         return []
@@ -175,11 +176,18 @@ def paragraph_tails(vlines: list[dict], width: float, page: int, min_ratio: floa
             continue
         last = vlines[stop - 1]
         ratio = (last["xMax"] - last["xMin"]) / width
+        # Poppler often groups an entire CJK line into one token. Mixed lines
+        # stay subject to the width test but not the English token heuristic.
+        english = None
+        if not re.search(r"[\u3400-\u9fff\uf900-\ufaff]", last["text"]):
+            english = sum(bool(re.search(r"[A-Za-z]", word)) for word in last["words"])
+        by_words = english is not None and 0 < english < min_last_line_words
         result.append({
             "page": page, "yMin": round(last["yMin"], 1), "ratio": round(ratio, 4),
             "reference_width_pt": round(width, 2), "word_count": len(last["words"]),
             "last_line_text": last["text"][:90], "para_opening": vlines[start]["text"][:70],
-            "short": ratio < min_ratio,
+            "english_word_count": english, "short_by_words": by_words,
+            "short_by_width": ratio < min_ratio, "short": ratio < min_ratio or by_words,
         })
     return result
 
@@ -196,7 +204,8 @@ def page_geometry(blocks, page_width, columns, column_width, text_width):
     return mode, {"single": w}
 
 
-def inspect_page(page_el, index, min_ratio, columns, column_width, text_width, end_column, end_y):
+def inspect_page(page_el, index, min_ratio, columns, column_width, text_width, end_column, end_y,
+                 min_last_line_words=0):
     pw, ph = float(page_el.attrib["width"]), float(page_el.attrib["height"])
     blocks = page_el.findall(".//block")
     mode, widths = page_geometry(blocks, pw, columns, column_width, text_width)
@@ -236,13 +245,14 @@ def inspect_page(page_el, index, min_ratio, columns, column_width, text_width, e
                 bottom = rec
             if side not in by_side or rec["yMax"] > by_side[side]["yMax"]:
                 by_side[side] = rec
-            cleaned = re.sub(r"^(Abstract|Index Terms)\u2014", "", txt).strip()
+            cleaned = re.sub(r"^(Abstract|Index Terms)\s*\u2014", "", txt).strip()
             if cleaned != "\u2014" and "\u2014" in cleaned:
                 dashes.append({"page": index, "yMin": round(y_min, 1), "text": txt[:100]})
         if not lines:
             continue
         n_text_blocks += 1
-        measured = paragraph_tails(merge_visual_lines(lines), widths[side], index, min_ratio)
+        measured = paragraph_tails(merge_visual_lines(lines), widths[side], index, min_ratio,
+                                   min_last_line_words)
         n_skipped += int(not measured)
         tails.extend(measured)
     summary = {
@@ -263,7 +273,8 @@ def inspect_page(page_el, index, min_ratio, columns, column_width, text_width, e
 def audit_pages(pages, expected_pages, min_ratio, *, scope="total", max_pages=None,
                 body_end_page=None, body_end_column=None, body_end_y=None, columns=None,
                 column_width=None, text_width=None, target_bottom_y=None,
-                bottom_tolerance=2.5, max_column_delta=None):
+                bottom_tolerance=2.5, max_column_delta=None,
+                min_last_line_words=0, fail_em_dash=False):
     total = len(pages)
     if total == 0:
         raise ValueError("No PDF pages returned by pdftotext -bbox-layout.")
@@ -273,12 +284,14 @@ def audit_pages(pages, expected_pages, min_ratio, *, scope="total", max_pages=No
         raise ValueError("Body boundary options require --scope body.")
     end_page = body_end_page if scope == "body" else total
     failures, unknown = [], []
+    check_tails = bool(min_ratio or min_last_line_words)
+    check_layout = check_tails or target_bottom_y is not None or max_column_delta is not None
     page_ok = None
     if expected_pages is not None:
         page_ok = end_page == expected_pages
     elif max_pages is not None:
         page_ok = end_page <= max_pages
-    elif not min_ratio and target_bottom_y is None and max_column_delta is None:
+    elif not check_layout and not fail_em_dash:
         unknown.append("No page limit or optional layout criteria specified.")
     if target_bottom_y is not None and max_column_delta is None:
         max_column_delta = 2.5
@@ -290,21 +303,24 @@ def audit_pages(pages, expected_pages, min_ratio, *, scope="total", max_pages=No
         info, measured, hits = inspect_page(
             page, i, min_ratio, columns, column_width, text_width,
             body_end_column if last else None, body_end_y if last else None,
+            min_last_line_words,
         )
         summaries.append(info)
         tails.extend(measured)
         dashes.extend(hits)
-        if not min_ratio and target_bottom_y is None and max_column_delta is None:
+        if not check_layout and not fail_em_dash:
             continue
         if info["bottom"] is None:
             unknown.append(f"Page {i}: no usable text. Check the rendering and PDF text layer.")
-        elif info["layout"] == "unknown":
+        elif check_layout and info["layout"] == "unknown":
             unknown.append(f"Page {i}: cannot infer columns. Specify --columns and the template width.")
-        elif min_ratio and not measured:
+        elif check_tails and not measured:
             unknown.append(f"Page {i}: no measurable prose. Inspect figures, formulas or references manually.")
     short = [t for t in tails if t["short"]]
     if short:
         failures.append(f"{len(short)} candidate short paragraph ending(s).")
+    if fail_em_dash and dashes:
+        failures.append(f"{len(dashes)} em dash candidate(s).")
 
     final = summaries[-1]
     double = final["layout"] == "two-column"
@@ -349,6 +365,7 @@ def audit_pages(pages, expected_pages, min_ratio, *, scope="total", max_pages=No
         "expected_pages": expected_pages, "max_pages": max_pages, "page_quota_ok": page_ok,
         "target_bottom_y": target_bottom_y, "bottom_tolerance": bottom_tolerance,
         "max_column_delta": max_column_delta, "body_end_y": body_end_y,
+        "min_last_line_words": min_last_line_words, "fail_em_dash": fail_em_dash,
         "min_last_line_ratio": min_ratio, "measured_paragraphs": len(tails), "paragraphs": tails,
         "short_last_line_count": len(short), "short_last_lines": short,
         "em_dash_count": len(dashes), "em_dash_hits": dashes, "pages": summaries,
@@ -410,6 +427,10 @@ def main() -> int:
     parser.add_argument("--max-column-delta", type=float, help="Column difference limit in pt (2.5 with target bottom, otherwise off)")
     parser.add_argument("--min-last-line-ratio", type=float, default=0.0, dest="min_ratio",
                         help="Minimum ending width / effective width (default: off)")
+    parser.add_argument("--min-last-line-words", type=int, default=0,
+                        help="Minimum English word count on a paragraph end (default: off)")
+    parser.add_argument("--fail-em-dash", action="store_true",
+                        help="Treat extracted em dash candidates as failures (default: report only)")
     parser.add_argument("--json", action="store_true", help="Emit report including per-paragraph measurements")
     parser.add_argument("--strict", action="store_true", help="Exit 1 for failed or inconclusive checks, 2 for input/tool errors")
     args = parser.parse_args()
@@ -425,6 +446,8 @@ def main() -> int:
             parser.error(f"Invalid value for {name}: {val}")
     if args.min_ratio > 1:
         parser.error("--min-last-line-ratio must be in [0,1].")
+    if args.min_last_line_words < 0:
+        parser.error("--min-last-line-words must be nonnegative.")
     if args.column_width and args.text_width and args.column_width > args.text_width:
         parser.error("--column-width cannot exceed --text-width.")
     try:

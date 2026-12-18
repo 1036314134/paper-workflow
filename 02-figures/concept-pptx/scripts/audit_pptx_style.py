@@ -11,6 +11,7 @@ import argparse
 from collections import Counter
 import colorsys
 import json
+import math
 from pathlib import Path
 import re
 import sys
@@ -38,7 +39,7 @@ WEIGHT_SUFFIX_RE = re.compile(
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from figure_profiles import catalog, draft, visual
+import figure_profiles
 
 
 def _normalize_font_family(typeface: str) -> str:
@@ -119,16 +120,40 @@ def _load_theme_helpers(zf: ZipFile):
     return resolve_solid_fill, resolve_typeface
 
 
+def _style_checks(style, **overrides):
+    """Resolve a single revision. Draft visual fields never inherit library limits."""
+    if style is None or isinstance(style, dict):
+        visual = figure_profiles.visual(style, "concept")
+        rules = {}
+    else:
+        entry = figure_profiles.resolve(str(style), "concept")
+        visual = entry["visual"]
+        rules = entry.get("details", {}).get("audit", {})
+    figure_profiles.validate_details({"audit": rules}, "concept")
+    explicit = {key: val for key, val in overrides.items() if val is not None}
+    for key, val in explicit.items():
+        if type(val) not in (int, float) or not math.isfinite(val) or val < 0:
+            raise ValueError(f"Invalid audit limit {key}")
+        if key != "min_stroke_pt" and type(val) is not int:
+            raise ValueError(f"Expected an integer for {key}")
+    return visual, {**rules, **explicit}
+
+
 def audit_pptx(
     pptx_path: Path,
-    style: str | dict | None = None,
+    style: str | int | dict | None = None,
     max_base_tiers: int | None = None,
     max_non_math_fonts: int | None = None,
     min_stroke_pt: float | None = None,
 ) -> dict:
-    profile = visual(style, "concept")
-    has_limits = any(limit is not None for limit in (max_base_tiers, max_non_math_fonts, min_stroke_pt))
-    label = "draft" if isinstance(style, dict) else style or ("custom-limits" if has_limits else "universal-only")
+    profile, limits = _style_checks(style, max_base_tiers=max_base_tiers,
+                                    max_non_math_fonts=max_non_math_fonts, min_stroke_pt=min_stroke_pt)
+    max_base_tiers = limits.get("max_base_tiers")
+    max_non_math_fonts = limits.get("max_non_math_fonts")
+    min_stroke_pt = limits.get("min_stroke_pt")
+    allowed_inks = {s.lstrip("#").upper() for s in limits.get("allowed_inks", [])}
+    forbidden_fonts = {s.strip().casefold() for s in limits.get("forbidden_fonts", [])}
+    label = "draft" if isinstance(style, dict) else style or ("custom-limits" if limits else "universal-only")
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -149,6 +174,7 @@ def audit_pptx(
         script_sizes_pt: Counter[float] = Counter()
         typeface_usage: Counter[str] = Counter()
         non_math_families: Counter[str] = Counter()
+        blocked_fonts: Counter[str] = Counter()
         ink_colors: Counter[str] = Counter()
         geom_counts: Counter[str] = Counter()
         thin_strokes: list[dict] = []
@@ -209,6 +235,14 @@ def audit_pptx(
                             sizes[sz_pt] += 1
                         lat = rpr.find("a:latin", NS)
                         tf = resolve_typeface(lat.get("typeface") if lat is not None else None)
+                        if forbidden_fonts:
+                            fonts = {tf}
+                            ea = rpr.find("a:ea", NS)
+                            if ea is not None and ea.get("typeface"):
+                                fonts.add(ea.get("typeface"))
+                            for name in sorted(fonts):
+                                if name.strip().casefold() in forbidden_fonts:
+                                    blocked_fonts[name] += 1
                         is_i = rpr.get("i") in ("1", "true")
                         has_math_italic_cp = any(0x1D434 <= ord(ch) <= 0x1D7FF for ch in txt)
                         if has_math_italic_cp:
@@ -262,6 +296,20 @@ def audit_pptx(
             f"Found {len(thin_strokes)} thin stroke(s) (< {min_stroke_pt} pt), e.g. {thin_strokes[:5]}."
         )
 
+    if blocked_fonts:
+        warnings.append(f"Found forbidden fonts in text runs: {dict(blocked_fonts)}")
+    if allowed_inks:
+        outside = {ink: count for ink, count in ink_colors.items() if ink not in allowed_inks}
+        if outside:
+            warnings.append(f"Text colors outside allowed_inks (runs per color): {outside}")
+    rounded, sharp = geom_counts["roundRect"], geom_counts["rect"]
+    # The legacy rule uses sharp rectangles as denominator. A limit of 1 disables it.
+    cap = limits.get("max_round_rect_ratio", 1)
+    if rounded and limits.get("forbid_all_round_rect"):
+        warnings.append(f"Found {rounded} roundRect shape(s) where none are allowed.")
+    elif cap < 1 and rounded / max(sharp, 1) > cap:
+        warnings.append(f"High roundRect count ({rounded} roundRect vs {sharp} rect, limit ratio {cap:g}).")
+
     if profile.get("shadow") == "none" and shadow_shapes:
         warnings.append(f"Expected no shadows; found {len(shadow_shapes)}")
     expected = {"rounded": "roundRect", "rect": "rect", "ellipse": "ellipse"}.get(profile.get("shape"))
@@ -302,7 +350,7 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.list_styles:
-        for r in catalog("concept"):
+        for r in figure_profiles.catalog("concept"):
             print(f"{r['number']}  {r['name']}@{r['revision']}")
         return 0
 
@@ -311,7 +359,7 @@ def main() -> int:
     try:
         report = audit_pptx(
             args.pptx,
-            style=draft(args.draft) if args.draft else args.style,
+            style=figure_profiles.draft(args.draft) if args.draft else args.style,
             max_base_tiers=args.max_base_tiers,
             max_non_math_fonts=args.max_non_math_fonts,
             min_stroke_pt=args.min_stroke_pt,

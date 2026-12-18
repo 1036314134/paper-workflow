@@ -53,6 +53,19 @@ class PaperPDFs(unittest.TestCase):
         return {p.relative_to(self.repo): p.read_bytes() if p.is_file() else None
                 for p in self.repo.rglob("*") if ".git" not in p.parts}
 
+    def test_bilingual_edition_and_conflicts(self):
+        zh = self.source.with_name("main_zh.pdf")
+        zh.write_bytes(pdf("translation"))
+        with self.assertRaisesRegex(ValueError, "distinct"):
+            paper_pdfs.plan_pair(self.repo, "demo", [self.source, self.source], False)
+        result = paper_pdfs.plan_pair(self.repo, "demo", [self.source, zh], True)
+        self.assertEqual(len(result["current"]), 2)
+        plan = paper_pdfs.document_plan(self.repo, "demo")
+        self.assertEqual(plan["current"], result["current"])
+        (self.repo / plan["current"][1]).rename(self.repo / "kept.pdf")
+        with self.assertRaisesRegex(ValueError, "incomplete pair"):
+            paper_pdfs.document_plan(self.repo, "demo")
+
     def test_preview_and_archive_manuscript_only(self):
         old = "demo_20200101_v3.pdf"
         (self.repo / old).write_bytes(pdf("old"))

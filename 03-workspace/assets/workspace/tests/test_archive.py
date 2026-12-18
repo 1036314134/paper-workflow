@@ -415,6 +415,17 @@ class ArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing PDF"):
             self.prepare("retry", runs=[], editions=["20261126v1"])
 
+    def test_bilingual_edition_requires_both_languages(self):
+        en = self.manuscript("20261126_v1_en")
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            self.prepare("partial", runs=[], editions=["20261126v1"])
+        zh = self.manuscript("20261126_v1_zh")
+        record = self.prepare("paired", runs=[], editions=["20261126v1"])
+        self.assertEqual({item["name"] for item in record["pdfs"]}, {en.name, zh.name})
+        self.manuscript()
+        with self.assertRaisesRegex(ValueError, "mixed"):
+            self.prepare("mixed", runs=[], editions=["20261126v1"])
+
     def test_historical_pdf_labels_restore_without_becoming_current(self):
         current = self.manuscript()
         old = self.prepare("historical", runs=[], editions=["20261126v1"])

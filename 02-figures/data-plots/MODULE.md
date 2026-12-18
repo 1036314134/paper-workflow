@@ -10,7 +10,13 @@
 
 ## 画图接口
 
-将 [scripts](scripts/) 加入当前绘图进程的导入路径。`style` 可为 `None`、本轮视觉字典、已保存的名称、编号或固定版本。上下文退出后恢复 Matplotlib 设置。下面的函数接收当前工程核实的数据。`series` 将方法名映射到等长的横纵坐标数组。
+将 [scripts](scripts/) 加入当前绘图进程的导入路径。按本次选择调用 [paper_context](scripts/figure_style.py)。在同一上下文中建立映射、绘图和导出，退出后恢复 Matplotlib 设置。嵌套调用也分别应用所选风格。
+
+- 已保存的风格用名称、编号或 `编号@版本`。仅加载该风格指定的个人库内 `.mplstyle` 及其视觉参数。缺失或跨类时先核实，不能悄悄改用另一套。
+- 临时借鉴可传 `style={"kind":"data","axes":"open"}` 这类视觉字典。显式传 `style={}` 使用中性外观。两种方式均不读取个人默认风格。
+- `style=None` 或 `style="default"` 采用已设置的统计图默认风格，未配置或空库时为中性外观。只在已经按画前流程确定使用默认设置时这样调用。
+
+下面的函数接收当前工程核实的数据。`series` 将方法名映射到等长的横纵坐标数组。
 
 ```python
 import matplotlib.pyplot as plt
@@ -30,10 +36,12 @@ def plot_series(series, order, xlabel, ylabel, width, height, stem, style=None):
         plt.close(fig)
 ```
 
-宽高以英寸计。`dot_styles` 与 `bar_styles` 分别适合分类点图与柱图。出现相同编码时增补视觉差异或分图。具体见[绘图与导出脚本](scripts/figure_style.py)。中文可指定 `language="zh"` 和已安装的 `font`。
+宽高以英寸计。中文可指定 `language="zh"` 和已安装的 `font`。如需分类点图，`dot_styles(order, markersize=6, hollow_indices={1})` 将第二个系列画为空心，索引从 0 开始。柱图使用 `bar_styles(order)`。出现相同编码时增补视觉差异或分图。仅在所选风格要求四边框与向内刻度时调用 `enforce_full_box(fig)`，也可显式传入主次刻度长度 `major_len`、`minor_len`。
+
+个人风格的 `details` 可指定库内相对路径 `preset`、纹理列表 `hatches`、柱边色 `bar_edge`、点大小 `dot_size`、空心轮廓宽度 `hollow_edge_width` 与系列层级基值 `zorder_base`。更新外观时保留旧版本所引用的文件。跨设备复现还需核实所用字体和渲染环境。
 
 ## 绘制和交付
 
 - 按全篇方法顺序建立编码，按面板取子集。保留数据来源、列名和处理步骤，确保 Python / Matplotlib 脚本可复现。复用个人风格时固定版本，并说明运行所需的参数，不能把私人库打包进论文。
-- `paper_context` 设置 `pdf.fonttype = 42` 和 `ps.fonttype = 42`。默认导出矢量 EPS，无需 PPTX。中英文双语稿默认共用英文实验图。按模板可增加同源 PDF，另支持 SVG、PNG。传入 `preview_dir` 可用 Ghostscript 渲染 EPS 预览。
+- `paper_context` 设置 `pdf.fonttype = 42` 和 `ps.fonttype = 42`。默认导出矢量 EPS，无需 PPTX。中英文双语稿默认共用英文实验图。按模板可增加同源 PDF，另支持 SVG、PNG。`save_eps` 按当前字体识别并修复可解析的 Type 42 字形索引，必要时依赖 fontTools 与原字体文件。传入 `preview_dir` 可用 Ghostscript 渲染 EPS 预览。
 - 核对数据、点线、刻度、标记、区间与图例。检查字体替换、透明度、意外栅格化和裁边，按实际栏宽与黑白打印效果复核。回填论文后重编并查看插图所在页。修改规则或新增风格见[学习与维护](../learn-from-figures.md)。

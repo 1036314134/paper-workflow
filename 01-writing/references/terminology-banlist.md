@@ -1,4 +1,4 @@
-# 学术术语管理
+# 自建术语红黑榜
 
 本表适用于作者撰写的论文、专著、学位论文、基金、技术报告和专利，以及图题、图内说明和表头。采用表中建议前先核对研究对象和数学含义。扫描器只定位候选词，不会自动改写稿件。
 
@@ -14,17 +14,19 @@
 
 ## 本地词表
 
-初始不带任何规则。默认文件为 `~/.paper-workflow/terminology.md`。可将环境变量 `PAPER_WORKFLOW_HOME` 设为技能包外私人目录的绝对路径，改用该目录中的 `terminology.md`。若希望仅为某篇稿件配置词表，在子命令前使用 `--file <外部词表路径>`，建议把它留在私人目录。
+初始不带任何词条。用户指定要检查的表达、推荐写法、等级、适用理由和例外。红榜建议写在对应条目的推荐字段中，扫描时以待检查的用词为匹配对象。范文、文档示例与测试数据不会自动导入。默认文件为 `library/terminology.md`。可将环境变量 `PAPER_WORKFLOW_HOME` 设为技能和 Git 仓库外的私人目录的绝对路径，改用该目录中的 `terminology.md`。若希望仅为某篇稿件配置词表，在子命令前使用 `--file <外部词表路径>`，建议把它留在私人目录。
 
 `list` 和 `scan` 不创建文件。默认表不存在或当前语种没有可用规则时，`scan` 仅检查文本提取情况，报告 `active_rules` 为 0。此时不能宣称已按词表核准。显式指定的文件不存在时会报错，防止路径错误导致漏查。首次 `add` 才创建词表和所需目录。只在用户明确要求时修改词表，使用脚本管理，不把偏好写入技能安装目录。
 
-## 使用示例
+## 从空表开始
+
+直接运行 `python -B 01-writing/scripts/terminology_banlist.py list --json` 查询默认词表，新用户会得到 `[]`。以下命令只是演示，按用户提供的内容替换参数，勿自动执行写入操作。
 
 从技能根目录运行。以下例子演示如何给一份位于用户自行指定位置的词表增加规则、检查和调整。将 `<rules>` 替换为同一份表的路径，修改和移除时使用列表中查到的实际 ID。使用默认表时省略 `--file` 及其参数。
 
 ```sh
-python 01-writing/scripts/terminology_banlist.py --file "<rules>" add --en "fast" --reason "描述速度时检查是否有比较依据" --level review --exceptions "fast Fourier transform"
-python 01-writing/scripts/terminology_banlist.py --file "<rules>" list --level review --query fast
+python 01-writing/scripts/terminology_banlist.py --file "<rules>" add --zh "<待复核的译法>" --prefer-zh "<推荐译法>" --reason "<适用条件>" --level review --exceptions "<含待复核词的专名>"
+python 01-writing/scripts/terminology_banlist.py --file "<rules>" list --level review --query "<待复核的译法>"
 python 01-writing/scripts/terminology_banlist.py --file "<rules>" scan main.tex figures/model.pptx --json
 python 01-writing/scripts/terminology_banlist.py --file "<rules>" update --id "<ID>" --level style
 python 01-writing/scripts/terminology_banlist.py --file "<rules>" remove --id "<ID>"

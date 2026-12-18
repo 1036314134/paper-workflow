@@ -1,7 +1,7 @@
 """Organize local documents or archive a checked manuscript PDF. Preview by default."""
 import argparse
 from contextlib import ExitStack, contextmanager
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 import json
 import os
 from pathlib import Path
@@ -9,7 +9,7 @@ import re
 import shutil
 import sys
 
-from audit_workspace_layout import (MANUSCRIPT_PDF, entries, git, independent, is_paper_dir, linked,
+from audit_workspace_layout import (MANUSCRIPT_PDF, valid_pdf_edition, entries, git, independent, is_paper_dir, linked,
                                     manuscript_issues, no_shared_index, stdout)
 from paper_commit import manuscript_root, names
 from paper_rules import registered_target
@@ -130,10 +130,13 @@ def scan_documents(repo, prefix, keep_word, *, replacing=False, candidates=None)
                 other.append(path.name)
     word = choose_word(words, prefix, keep_word)
     previous.extend(p for p in words if p != word)
-    versions = {edition(p, prefix): p for p in current}
-    if len(versions) != len(current):
-        raise ValueError(f"ambiguous PDF editions: {[p.name for p in current]}")
-    keep = [versions[max(versions)]] if versions and not replacing else []
+    versions = {}
+    for p in current:
+        versions.setdefault(edition(p, prefix), []).append(p)
+    for group in versions.values():
+        if not valid_pdf_edition([p.name for p in group]):
+            raise ValueError(f"ambiguous PDF editions or incomplete pair: {[p.name for p in group]}")
+    keep = sorted(versions[max(versions)]) if versions and not replacing else []
     previous.extend(p for p in current if p not in keep)
     destinations = {p.name.casefold() for p in saved}
     for old in previous:
@@ -214,7 +217,17 @@ def publish(inputs, outputs, previous, archive):
         rollback.pop_all()
 
 
-def plan_pdf(repo, prefix, pdf, apply, keep_word=None):
+def plan_pdf(repo, prefix, pdf, apply, keep_word=None, *, utc_offset=None):
+    return plan_edition(repo, prefix, [pdf], apply, keep_word, utc_offset)
+
+
+def plan_pair(repo, prefix, inputs, apply, keep_word=None, *, utc_offset=None):
+    if len(inputs) != 2:
+        raise ValueError("Provide both --en and --zh")
+    return plan_edition(repo, prefix, list(inputs), apply, keep_word, utc_offset)
+
+
+def plan_edition(repo, prefix, inputs, apply, keep_word, utc_offset):
     check_folders(repo, prefix)
     root = manuscript_root(repo)
     registered_target(root, repo, prefix=prefix, active=True)
@@ -227,17 +240,22 @@ def plan_pdf(repo, prefix, pdf, apply, keep_word=None):
         issues = manuscript_issues(repo, sources, ignored.__contains__)
         if issues:
             raise ValueError(", ".join(issues))
-    check_input(pdf, repo / "working/latex_build")
+    if len(inputs) not in (1, 2):
+        raise ValueError("Expected one PDF or an EN/ZH pair")
+    for path in inputs:
+        check_input(path, repo / "working/latex_build")
+    if len(inputs) == 2 and inputs[0].samefile(inputs[1]):
+        raise ValueError("Provide two distinct PDFs")
     if not apply:
-        return archive_pdf(repo, root, prefix, pdf, False, keep_word)
-    # Serialize version selection and moves, including two jobs finishing together.
+        return archive_edition(repo, root, prefix, inputs, False, keep_word, utc_offset)
     with document_lock(repo):
-        return archive_pdf(repo, root, prefix, pdf, True, keep_word)
+        return archive_edition(repo, root, prefix, inputs, True, keep_word, utc_offset)
 
 
-def archive_pdf(repo, root, prefix, pdf, apply, keep_word):
+def archive_edition(repo, root, prefix, inputs, apply, keep_word, utc_offset):
     archive = repo / "backups"
-    today = datetime.now().strftime("%Y%m%d")
+    zone = None if utc_offset is None else timezone(timedelta(hours=utc_offset))
+    today = datetime.now(zone).strftime("%Y%m%d")
     versions = [0]
     if stdout(git(root, "rev-parse", "--verify", "--quiet", "HEAD"), (0, 1)).strip():
         subjects = stdout(git(root, "log", "--format=%s"))
@@ -249,16 +267,17 @@ def archive_pdf(repo, root, prefix, pdf, apply, keep_word):
             versions.append(int(match["number"] or 1))
 
     number = max(versions) + 1
-    output = repo / f"{prefix}_{today}_v{number}.pdf"
+    suffixes = ("",) if len(inputs) == 1 else ("_en", "_zh")
+    outputs = [repo / f"{prefix}_{today}_v{number}{s}.pdf" for s in suffixes]
     backups = [archive / old.name for old in previous]
-    for target in [output, *backups]:
+    for target in outputs + backups:
         if os.path.lexists(target):
             raise FileExistsError(f"destination already exists: {target}")
-    require_ignored(repo, root, [pdf, output, *previous, *backups, *saved] + ([word] if word else []))
+    require_ignored(repo, root, inputs + outputs + previous + backups + saved + ([word] if word else []))
     if apply:
-        publish([pdf], [output], previous, archive)
+        publish(inputs, outputs, previous, archive)
     return {"status": "archived" if apply else "preview", "version": f"{today}v{number}",
-            "current": [output.name], "word": word.name if word else None,
+            "current": [p.name for p in outputs], "word": word.name if word else None,
             "backups": [p.relative_to(repo).as_posix() for p in backups], "unmanaged": unmanaged}
 
 
@@ -268,15 +287,25 @@ def main():
     parser.add_argument("--prefix", required=True, help="exact prefix of the main manuscript PDFs")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--pdf", type=Path, action="append", help="one checked PDF in working/latex_build/")
+    mode.add_argument("--en", type=Path, action="append", help="English PDF, only together with --zh")
+    parser.add_argument("--zh", type=Path, action="append", help="Chinese PDF, only together with --en")
+    parser.add_argument("--utc-offset", type=int, choices=range(-12, 15), metavar="HOURS",
+                        help="Date for edition numbering, integer offset from UTC. Default: local time")
     mode.add_argument("--organize", action="store_true", help="tidy existing documents without adding a PDF")
     parser.add_argument("--keep-word", help="exact root Word filename to retain for ambiguous or annotated drafts")
     parser.add_argument("--apply", action="store_true", help="write the planned changes")
     args = parser.parse_args()
+    if args.en or args.zh:
+        if not args.en or not args.zh or len(args.en) != 1 or len(args.zh) != 1:
+            parser.error("Provide exactly one --en and one --zh without --pdf or --organize")
+        return plan_pair(args.repo.absolute(), args.prefix, [args.en[0].absolute(), args.zh[0].absolute()],
+                         args.apply, args.keep_word, utc_offset=args.utc_offset)
     if args.organize:
         return organize(args.repo.absolute(), args.prefix, args.apply, args.keep_word)
     if len(args.pdf) != 1:
         parser.error("provide exactly one --pdf")
-    return plan_pdf(args.repo.absolute(), args.prefix, args.pdf[0].absolute(), args.apply, args.keep_word)
+    return plan_pdf(args.repo.absolute(), args.prefix, args.pdf[0].absolute(), args.apply, args.keep_word,
+                    utc_offset=args.utc_offset)
 
 
 if __name__ == "__main__":

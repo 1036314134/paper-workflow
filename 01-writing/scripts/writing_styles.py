@@ -7,31 +7,36 @@ import re
 import sys
 import unicodedata
 
-WRITING = Path(__file__).resolve().parents[1]
-KINDS = {"*"} | {p.stem for p in (WRITING / "methods").glob("*.md") if p.stem != "index"}
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from library_paths import home, local
+
 SECTIONS = set(("* title abstract keywords introduction related-work problem method synthesis system "
                 "algorithm theory experiments discussion demo conclusion references caption").split())
-SCOPES = {"language": {"en", "zh", "*"}, "kind": KINDS, "section": SECTIONS}
+SCOPES = {"language": {"en", "zh", "*"}, "kind": None, "section": SECTIONS}
 KEY = ("style", *SCOPES, "focus")
 FIELDS = {*KEY, "rule"}
 
 
 def library():
-    home = Path(os.getenv("PAPER_WORKFLOW_HOME") or Path.home() / ".paper-workflow").expanduser()
-    if not home.is_absolute():
-        raise ValueError("PAPER_WORKFLOW_HOME 必须是包外私人目录的绝对路径")
-    home = home.resolve()
-    for parent in (home, *home.parents):
-        if parent == WRITING.parent or (parent / "SKILL.md").is_file() or (parent / ".git").exists():
-            raise ValueError("请在技能和 Git 仓库之外选择私人目录")
-    path = home / "writing-styles.json"
+    path = local("writing-styles.json")
     if path.is_symlink() or (path.exists() and not path.is_file()):
         raise ValueError("写作要求必须是普通文件")
     return path
 
 
+def validate_kind(value):
+    if value == "*":
+        return
+    if (value.casefold() == "unknown" or value != value.strip()
+            or not re.fullmatch(r"[^\W_][\w -]{0,47}", value)):
+        raise ValueError("kind 应为 * 或一个自定义风格名（不能用 unknown）。"
+                         "请以文字或数字开头，最多 48 字，可含空格、下划线和短横线")
+
+
 def validate(row, incoming=False):
     allowed = FIELDS | {"replaces"} if incoming else FIELDS
+    if isinstance(row, dict) and "kind" not in row:
+        raise ValueError("请确认写作要求的适用范围。全局用 kind=*，特定风格请填写名称")
     if not isinstance(row, dict) or not FIELDS <= row.keys() <= allowed:
         raise ValueError("字段应为 style、language、kind、section、focus、rule，更新时可附 replaces")
     for field, value in row.items():
@@ -39,10 +44,9 @@ def validate(row, incoming=False):
         if (not isinstance(value, str) or not 0 < len(value) <= limit
                 or value != value.strip() or not value.isprintable()):
             raise ValueError(f"{field} 应为不超过 {limit} 字的单行文本，不留首尾空格")
-        # Keep retired scopes readable without applying them to a broader genre.
-        if field == "kind" and not incoming and re.fullmatch(r"[a-z][a-z0-9-]*", value):
-            continue
-        if field in SCOPES and value not in SCOPES[field]:
+        if field == "kind":
+            validate_kind(value)
+        elif field in SCOPES and value not in SCOPES[field]:
             raise ValueError(f"{field} 可用值为 {', '.join(sorted(SCOPES[field]))}")
         if re.search(r"://|[\\@]|(?:^|\s)(?:[A-Za-z]:|~|\.\.?)?/|(?:doi:\s*)?10\.\d{4,9}/", value, re.I):
             raise ValueError("请移除路径、链接、邮箱或 DOI，只保留抽象写法")
@@ -73,11 +77,10 @@ def load(path):
     return result
 
 
-def merge(current, incoming):
+def merge(current, validated):
     result = current.copy()
     changes = []
-    for row in incoming:
-        key = validate(row, incoming=True)
+    for key, row in validated:
         updated = {k: row[k] for k in (*KEY, "rule")}
         old = result.get(key)
         if old == updated:
@@ -94,8 +97,9 @@ def merge(current, incoming):
 def update(path, incoming, apply):
     if not isinstance(incoming, list) or not incoming:
         raise ValueError("请从标准输入提供非空 JSON 数组")
+    validated = [(validate(row, incoming=True), row) for row in incoming]
     if not apply:
-        return merge(load(path), incoming)[1]
+        return merge(load(path), validated)[1]
     # Reserve a single staging file before reading the latest library.
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     staging = path.with_suffix(".json.tmp")
@@ -105,7 +109,7 @@ def update(path, incoming, apply):
         raise ValueError("有写入正在进行或存在未完成的临时文件，请核实后重试") from None
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            result, changes = merge(load(path), incoming)
+            result, changes = merge(load(path), validated)
             if changes:
                 json.dump(list(result.values()), stream, ensure_ascii=False, indent=2)
                 stream.write("\n")
@@ -121,45 +125,91 @@ def update(path, incoming, apply):
 
 def resolve(rows, args):
     if args.style != "default" and not any(r["style"] == args.style for r in rows):
-        raise ValueError("没有这个写作风格，请核对名称")
+        raise ValueError("没有这个命名偏好，请核对 --style")
+    if args.kind != "*" and not any(r["kind"] == args.kind for r in rows):
+        print("没有这个论文风格，请核对 --kind。仅返回匹配的全局要求", file=sys.stderr)
     selected = {}
     for row in rows:
         if row["style"] not in ("default", args.style):
             continue
         if any(row[field] not in ("*", getattr(args, field)) for field in SCOPES):
             continue
-        exact = tuple(row[field] != "*" for field in ("section", "kind", "language"))
-        rank = (row["style"] != "default", sum(exact), exact)
+        rank = (row["style"] != "default", row["kind"] != "*",
+                row["section"] != "*", row["language"] != "*")
         focus = row["focus"]
         if focus not in selected or rank > selected[focus][0]:
             selected[focus] = (rank, row)
     result = [r for _, r in selected.values()]
     if args.style != "default" and not any(r["style"] == args.style for r in result):
-        print("指定风格没有适用于此范围的写作要求，仅返回匹配的默认项", file=sys.stderr)
+        print("命名偏好没有适用于此范围的写作要求，仅返回匹配的默认项", file=sys.stderr)
     return result
+
+
+def guides():
+    """Expose long-form rules in the same selection as incremental rules."""
+    folder = local("01-writing/styles")
+    for candidate in sorted(folder.glob("*/MODULE.md")):
+        kind = candidate.parent.name
+        validate_kind(kind)
+        path = local(f"01-writing/styles/{kind}/MODULE.md")
+        if kind == "*" or not path.is_file():
+            raise ValueError("Invalid local writing guide")
+        yield guide_row(path, kind, "*")
+    for name, language in (("general-writing", "*"), ("contribution-narrative", "*"),
+                           ("chinese-writing", "zh"), ("english-writing", "en")):
+        path = local(f"01-writing/references/{name}.md")
+        if path.is_file():
+            yield guide_row(path, "*", language)
+
+
+def guide_row(path, kind, language):
+    title = next((line[2:].strip() for line in path.read_text(encoding="utf-8-sig").splitlines()
+                  if line.startswith("# ")), path.stem)
+    return dict(style="default", language=language, kind=kind, section="*",
+                focus="规范文档 " + path.stem, rule=title, guide=path.relative_to(home()).as_posix())
+
+
+def catalog(rows):
+    styles = {}
+    for row in rows:
+        kind = row["kind"]
+        if kind != "*":
+            entry = styles.setdefault(kind, {"kind": kind, "title": kind})
+            if "guide" in row:
+                entry.update(title=row["rule"], guide=row["guide"])
+    return list(styles.values())
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("catalog", help="列出已有论文风格及规范入口")
     commands.add_parser("list", help="列出本地写作要求")
     choose = commands.add_parser("resolve", help="选择本次写作要求")
-    choose.add_argument("--style", default="default", type=lambda s: unicodedata.normalize("NFC", s))
+    choose.add_argument("--style", default="default", type=lambda s: unicodedata.normalize("NFC", s),
+                        help="需要额外选用的命名偏好")
+    choose.add_argument("--kind", action="append", help="一个自定义论文风格名，省略时只查全局要求")
     for field, options in SCOPES.items():
-        choose.add_argument("--" + field, required=field != "kind", choices=sorted(options),
-                            default="*" if field == "kind" else None)
+        if options is not None:
+            choose.add_argument("--" + field, required=True, choices=sorted(options))
     edit = commands.add_parser("merge", allow_abbrev=False, help="从标准输入预览合并，显式指定 --apply 时保存")
     edit.add_argument("--apply", action="store_true")
     args = parser.parse_args()
+    if args.command == "resolve":
+        if args.kind and len(args.kind) > 1:
+            parser.error("一次只能指定一个 --kind")
+        args.kind = unicodedata.normalize("NFC", args.kind[0]) if args.kind else "*"
+        validate_kind(args.kind)
     path = library()
     if args.command == "merge":
         incoming = parse_rules(sys.stdin.buffer.read().decode("utf-8-sig"))
         output = update(path, incoming, args.apply)
     else:
-        rows = list(load(path).values())
-        if any(row["kind"] not in KINDS for row in rows):
-            print("库中有当前未启用的写作范围。已保留原规则，用 list 核对后再决定是否调整。", file=sys.stderr)
-        output = resolve(rows, args) if args.command == "resolve" else rows
+        rows = [*guides(), *load(path).values()]
+        if args.command == "catalog":
+            output = catalog(rows)
+        else:
+            output = resolve(rows, args) if args.command == "resolve" else rows
     print(json.dumps(output, ensure_ascii=False, indent=2))
 
 

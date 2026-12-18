@@ -1,0 +1,194 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>绘图风格与参考样图</title>
+<div id="paper-style-picker" lang="zh-CN" role="region" aria-label="绘图风格与参考样图">
+  <div class="viz-row" role="group" aria-label="查看范围">
+    <h2 id="ps-title"></h2>
+    <span><button type="button" class="btn" id="ps-recs">推荐</button></span>
+    <button type="button" class="btn" id="ps-all">全部风格</button>
+    <button type="button" class="btn" id="ps-names">查原名和 ID</button>
+  </div>
+  <div id="ps-index" hidden>
+    <table class="table table-sm">
+      <thead><tr><th>短名</th><th>原名与 ID</th><th>适用图种</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <div id="ps-gallery">
+    <div class="viz-row" id="ps-grid" role="group" aria-label="点击样图预览"></div>
+    <hr>
+    <div class="viz-row" aria-live="polite">
+      <h2 id="ps-current"></h2>
+      <span><button type="button" class="btn btn-primary" id="ps-choose">选用</button></span>
+      <span class="text-small text-muted" id="ps-help"></span>
+    </div>
+    <div id="ps-cue"></div>
+    <div class="viz-row" id="ps-samples" role="group" aria-label="同一风格的样图"></div>
+    <img id="ps-main" alt="">
+  </div>
+  <script type="application/json" id="ps-data"><!--PICKER_DATA--></script>
+</div>
+<style>
+  #paper-style-picker {container-type:inline-size;font:15px/1.55 system-ui,sans-serif;max-width:1080px;margin:auto;--font-size-base:16px}
+  #paper-style-picker [hidden] {display:none!important}
+  #paper-style-picker .viz-row {display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+  #paper-style-picker button {border:1px solid #9aa9b5;border-radius:6px;font:inherit;color:inherit;background:transparent;padding:4px 10px;cursor:pointer}
+  #paper-style-picker button[aria-pressed=true],#paper-style-picker .btn-primary {background:#175764;color:white}
+  #paper-style-picker .ps-thumb {width:100%;cursor:pointer}
+  #paper-style-picker td {padding:8px;border-bottom:1px solid #ced8db}
+  #paper-style-picker h2 {margin:8px 0;font-size:1.2rem}
+  #paper-style-picker .text-small {font-size:.88em}
+  #paper-style-picker #ps-gallery:not([hidden]) {display:flex;flex-direction:column;gap:calc(var(--font-size-base)*.5);margin-top:var(--font-size-base)}
+  #paper-style-picker #ps-index {margin-top:var(--font-size-base)}
+  #paper-style-picker .ps-item {flex:1 1 calc(25% - 10px);min-width:0;display:flex;flex-direction:column;gap:calc(var(--font-size-base)*.35)}
+  #paper-style-picker .ps-thumb {display:block;width:100%;height:clamp(76px,12cqi,112px);object-fit:contain}
+  #paper-style-picker .ps-few .ps-thumb {height:clamp(110px,19cqi,175px)}
+  #paper-style-picker .ps-caption {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:calc(var(--font-size-base)*.35)}
+  #paper-style-picker #ps-main {display:block;width:100%;object-fit:contain;max-height:465px}
+  #paper-style-picker #ps-index td {vertical-align:middle;overflow-wrap:anywhere}
+  #paper-style-picker #ps-index th:first-child {width:26%}
+  #paper-style-picker #ps-index th:last-child {width:23%}
+  @container (max-width:660px) {
+    #paper-style-picker .ps-item {flex-basis:calc(50% - 5px)}
+    #paper-style-picker .ps-thumb {height:clamp(65px,20cqi,100px)}
+    #paper-style-picker .ps-few .ps-thumb {height:clamp(88px,21cqi,130px)}
+    #paper-style-picker #ps-index th:first-child {width:37%}
+  }
+</style>
+<script>
+(()=>{
+  const root = document.getElementById('paper-style-picker');
+  const q = selector => root.querySelector(selector);
+  const {scene, styles, browse} = JSON.parse(q('#ps-data').textContent);
+  const byNumber = new Map(styles.map(s => [s.number, s]));
+  const first = byNumber.get(scene.choices[0]);
+  const hasRecs = scene.choices.length < styles.length;
+  const tabs = {recs:q('#ps-recs'), all:q('#ps-all'), names:q('#ps-names')};
+  const grid = q('#ps-grid'), examples = q('#ps-samples'), main = q('#ps-main');
+  const choose = q('#ps-choose'), help = q('#ps-help');
+  const canSend = !browse && typeof window.openai?.sendFollowUpMessage === 'function';
+  const label = s => s.number + '@' + s.revision + ' ' + s.short;
+  let tab, active, sample;
+
+  function el(tag, css, text) {
+    const item = document.createElement(tag);
+    if (css) item.className = css;
+    if (text) item.textContent = text;
+    return item;
+  }
+  function button(text, click) {
+    const control = el('button', 'btn', text);
+    control.type = 'button';
+    control.addEventListener('click', click);
+    return control;
+  }
+  function showGrid(items) {
+    grid.replaceChildren();
+    grid.classList.toggle('ps-few', items.length <= 3);
+    for (const s of items) {
+      const box = el('div','ps-item');
+      const option = button(label(s), () => show(tab, s, 0));
+      option.id = 'ps-option-' + s.number;
+      option.setAttribute('aria-label', label(s) + '，' + s.use);
+      const preview = el('label','cursor-interaction');
+      preview.htmlFor = option.id;
+      const img = el('img','ps-thumb');
+      img.src = s.samples[0].src;
+      img.alt = s.samples[0].label;
+      preview.append(img);
+      const caption = el('div','ps-caption');
+      const lead = tab === 'recs' && s === first ? '首选 · ' : '';
+      caption.append(option, el('span','text-small text-muted',lead + s.use));
+      box.append(preview, caption);
+      grid.append(box);
+    }
+  }
+  function show(view, style, index, save = true) {
+    const changeTab = tab !== view;
+    const changeStyle = active !== style;
+    tab = view;
+    active = style;
+    sample = index;
+    const example = active.samples[sample];
+    for (const [key, control] of Object.entries(tabs)) {
+      control.setAttribute('aria-pressed',String(key === tab));
+    }
+    q('#ps-index').hidden = tab !== 'names';
+    q('#ps-gallery').hidden = tab === 'names';
+    if (changeTab && tab !== 'names') {
+      showGrid(tab === 'all' ? styles : scene.choices.map(n => byNumber.get(n)));
+    }
+    grid.querySelectorAll('button').forEach(b => {
+      b.setAttribute('aria-pressed',String(b.id === 'ps-option-' + active.number));
+    });
+    q('#ps-current').textContent = active.short + ' · ' + active.use;
+    q('#ps-cue').textContent = active.cue;
+    if (changeStyle) {
+      examples.replaceChildren();
+      active.samples.forEach((item, i) => examples.append(active.samples.length > 1
+        ? button(item.label, () => show(tab, active, i))
+        : el('span', 'text-muted text-small', item.label)));
+    }
+    examples.querySelectorAll('button').forEach((b,i) => b.setAttribute('aria-pressed',String(i === sample)));
+    main.src = example.src;
+    main.alt = example.label + '，' + active.cue;
+    const compatible = active.branch === first.branch;
+    choose.parentElement.hidden = !canSend || !compatible;
+    choose.textContent = '选用 ' + active.number + '@' + active.revision + '「' + active.short + '」';
+    help.textContent = browse ? '原名　' + active.name : !compatible
+      ? '此风格用于' + active.use + '，在这里仅供对照'
+      : (canSend ? '也可' : '请') + '回复“' + active.number + '@' + active.revision + '”或上传参考图';
+    if (save && window.openai?.setWidgetState) {
+      // Browsing and restoring previews must never submit a drawing request.
+      window.openai.setWidgetState({
+        modelContent:null, privateContent:{tab, number:active.number, sample}
+      }).catch(()=>{});
+    }
+  }
+  function restore(state) {
+    const saved = state?.privateContent;
+    let view = ['all','names','recs'].includes(saved?.tab) ? saved.tab : 'recs';
+    if (!hasRecs && view === 'recs') view = 'all';
+    const selected = byNumber.get(saved?.number);
+    const s = selected && (view !== 'recs' || scene.choices.includes(selected.number)) ? selected : first;
+    const index = saved?.sample;
+    show(view, s, Number.isInteger(index) && index >= 0 && index < s.samples.length ? index : 0, false);
+  }
+  for (const s of styles) {
+    const tr = el('tr'), short = el('td'), full = el('td');
+    short.append(button(label(s), () => {
+      show('all',s,0);
+      q('#ps-option-' + s.number).focus();
+    }));
+    full.append(el('div','',s.name), el('div','text-muted text-small',s.id));
+    tr.append(short, full, el('td','',s.use));
+    q('tbody').append(tr);
+  }
+  q('#ps-title').textContent = scene.title;
+  tabs.recs.parentElement.hidden = !hasRecs;
+  tabs.all.textContent = '全部 ' + styles.length + ' 种';
+  tabs.recs.onclick = () => show('recs',first,0);
+  tabs.all.onclick = () => show('all',active,sample);
+  tabs.names.onclick = () => show('names',active,sample);
+  choose.onclick = async () => {
+    if (!canSend || active.branch !== first.branch || choose.disabled) return;
+    const title = '选用 ' + active.number + '@' + active.revision + '「' + active.short + '」';
+    const prompt = '这次的' + scene.title + title + '，参考「' +
+      active.samples[sample].label + '」的画法。请按原要求继续。';
+    choose.disabled = true;
+    try {
+      await window.openai.sendFollowUpMessage({title, prompt});
+    } catch {
+      help.textContent = '未能发送，请在对话中回复所选编号或短名。';
+    } finally {
+      choose.disabled = false;
+    }
+  };
+  window.addEventListener('openai:set_globals', event => {
+    const globals = event.detail?.globals;
+    if (globals && 'widgetState' in globals) restore(globals.widgetState);
+  });
+  restore(window.openai?.widgetState);
+})();
+</script>
