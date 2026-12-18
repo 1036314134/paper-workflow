@@ -44,7 +44,7 @@ python -B "<SkillDir>/03-workspace/scripts/paper_commit.py" begin --repo "<Paper
 python -B "<SkillDir>/03-workspace/scripts/paper_pdfs.py" --repo "<PaperDir>" --prefix "<Prefix>" --pdf "<PaperDir>/working/latex_build/main.pdf"
 ```
 
-双语稿在同目录维护 `main.tex` 和 `main_zh.tex`。编译到不同子目录，检查通过后将上一条命令中的 `--pdf` 及其参数替换为以下两项。
+双语稿在同目录维护 `main.tex` 和 `main_zh.tex`。编译到不同子目录，检查通过后将上一条命令中的 `--pdf` 及其参数替换为以下两项。中英文稿共用同一归档日期，按北京时间归档时一并指定 `--utc-offset 8`，项目另有时区约定时沿用项目设置。
 
 ~~~text
 --en "<PaperDir>/working/latex_build/en/main.pdf" --zh "<PaperDir>/working/latex_build/zh/main_zh.pdf"

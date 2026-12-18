@@ -4,7 +4,7 @@
 
 每个模块都能单独使用。**已有项目可以沿用原来的目录、稿件语言和投稿模板。** 只想改一段文字或画一张图时，无需建仓、配置远端或启用其他模块。
 
-**公开仓库提供完整流程与学习工具。** 本地学习成果保存在 Git 忽略的 `library/`。同一份安装在空库时可直接工作，学过样本后可以选用、修订和继续学习。更新框架时保留个人库即可。
+**通用规范随技能一起提供。** 从[规划](00-planning/paper-planning.md)、[写作](01-writing/MODULE.md)、[绘图](02-figures/MODULE.md)到[定稿](04-typesetting/MODULE.md)，每项通用做法只维护一份。Git 忽略的 `library/` 保存个人学习成果，例如自己建立的论文风格、绘图风格、词条和授权收录的参考资料。空库可直接使用。
 
 ## 快速开始
 
@@ -23,9 +23,9 @@ cd paper-workflow
 
 ## 建立自己的写作要求
 
-初次使用时，**全局写作要求、论文风格和术语红黑榜都为空**。直接提供稿件、语言、目标模板和希望修改的范围即可。技能中的[材料核对页](01-writing/methods/index.md)和[章节参考页](01-writing/MODULE.md)只提供可选问题，不规定文章的写法。
+初次使用就能查阅[通用写作要求](01-writing/references/general-writing.md)、[贡献与证据](01-writing/references/contribution-narrative.md)、[中文表达](01-writing/references/chinese-writing.md)、[英文表达](01-writing/references/english-writing.md)及[各章节写法](01-writing/MODULE.md)。按稿件和模板选择相关内容。专利交底另有[体裁与附图要求](01-writing/references/patent-disclosure.md)。
 
-可以用自然语言逐步建立规则，无需修改技能文件。全局要求可跨论文使用，具体风格只在选用它时生效。两者都能限定语种和章节。每次写作最多选一个论文风格，选定后自动合并适用的全局要求。
+个人补充要求、具体论文风格和术语表初始为空。可用自然语言逐步建立规则，无需修改技能文件。个人全局要求可跨论文使用，具体风格只在选用它时生效。两者都能限定语种和章节。每次写作最多选一个论文风格，选定后合并适用的个人全局要求。
 
 | 用途 | 请求示例 |
 | --- | --- |
@@ -37,7 +37,7 @@ cd paper-workflow
 
 长期要求没有指明范围时，助手会先询问加入全局还是某个具体风格，收到答复后再写入。单篇范文即可学习。助手依据实际可读的段落提炼适用条件与写法，合并重复项，核对冲突，默认仅保存抽象写法。
 
-[个人库指南](01-writing/references/learn-from-papers.md)说明如何预览、保存和查询。脚本用 `kind` 表示自定义论文风格，`*` 表示全局。可选的 `--style` 用于点名调用另一组偏好。下面的查询是只读操作。
+[个人库指南](01-writing/references/learn-from-papers.md)说明如何预览、保存和查询。脚本用 `kind` 表示自定义论文风格，`*` 表示全局。可选的 `--style` 用于点名调用另一组偏好。以下只读查询仅列出个人库内容。若有 `guide`，在当前个人库中打开该路径。通用写作要求直接从上方指南读取。
 
 ```sh
 python -B 01-writing/scripts/writing_styles.py catalog
@@ -126,14 +126,15 @@ python -B 01-writing/scripts/terminology_banlist.py list --json
 
 ## 本地配置与隐私
 
-个人目录默认为本仓库的 `library/`。旧版用户若要继续使用原来的 `~/.paper-workflow/`，可用 `PAPER_WORKFLOW_HOME` 指向它的绝对路径。详见[升级和个人库](EXTENDING.md)。保存绘图风格需要支持硬链接的本地文件系统。首次使用无需创建配置文件。
+个人目录默认为本仓库的 `library/`。可用 `PAPER_WORKFLOW_HOME` 指定外部目录的绝对路径。升级前请备份原库，核对旧版同名规范中的个人增补，详见[从旧版升级](EXTENDING.md#从旧版升级)。保存绘图风格需要支持硬链接的本地文件系统。首次使用无需创建配置文件。
 
 | 位置 | 内容 |
 | --- | --- |
 | `styles/` | 确认保存的风格、编号、版本、视觉参数与可选详规和样图索引 |
 | `terminology.md` | 个人术语、建议译法和豁免规则，首次添加时创建 |
-| `writing-styles.json` | 全局及具体风格的短规则，与 `01-writing/` 下的详细规范按同一风格名读取 |
-| `writing.md`、`preferences.md` | 按需使用的手写偏好、输出格式、版面和监督设置 |
+| `writing-styles.json` | 个人新增的全局和具体风格短规则 |
+| `01-writing/styles/<kind>/MODULE.md` | 个人论文风格详规，和短规则共用同一风格名 |
+| `02-figures/` | 个人图种补充、风格详规、预设、样图与场景推荐 |
 
 请单独备份个人库。对外分享使用干净克隆或 `git archive`，勿直接打包整个本地目录。使用同一个人目录的安装会共享已有设置。需要隔离时分别指定不同目录。扫描显示 `active_rules=0` 时，只检查了文本提取情况。风格名、预览、绘图脚本、稿件和运行记录仍可能含有研究信息，请将草稿与图库预览保存在包外的私人目录。共享前检查实际文件和宿主的数据处理设置。更多用法见[定制与扩展](EXTENDING.md)。
 

@@ -1,6 +1,6 @@
-# 写作与个人偏好
+# 学术写作与个人风格
 
-按[个人库](../EXTENDING.md)取用已学到的要求。公开安装从空库开始。作者可以直接提供资料写作，也可以自行建立全局要求和多个独立风格。一次写作取全局要求和至多一个相关风格，按语种、章节筛选。正文结构、措辞、标点和引用格式由用户、稿件和正式模板决定。
+起草和改稿直接使用本模块的[通用写作规范](references/general-writing.md)、[贡献与证据](references/contribution-narrative.md)及目标语种的[中文](references/chinese-writing.md)或[英文](references/english-writing.md)指南。没有[个人库](../EXTENDING.md)也能完整使用。已有个人要求时，按语种和章节补充适用的全局要求和至多一个论文风格。研究事实、用户指定的范围、原稿语义和正式模板优先。
 
 ## 学习和维护
 
@@ -8,10 +8,10 @@
 
 ## 写作时如何使用
 
-1. 确认目标语言、受众、写作范围和可用材料。需要构思时按[规划模块](../00-planning/MODULE.md)组织材料。已有结构可沿用，局部改稿不扩大范围。
-2. 按[查询方法](references/learn-from-papers.md)运行 `catalog`，先用用户点名或项目已选的风格。需要组织章节时可依个人库的 `01-writing/styles/index.md` 和主贡献选一个匹配风格。选不出时只取全局。按语种和章节运行 `resolve`，打开返回的 `guide` 及适用章节，应用同范围的具体规则。单纯翻译、查词或审稿保留原稿结构。
-3. 用[证据核对](references/contribution-narrative.md)检查事实、适用条件和引用。忠实翻译保留原意、符号、数据及结论强度，单独审稿按[审稿模块](../06-review/MODULE.md)处理。翻译、审稿或仅检查术语不自动重组章节。
-4. 按需用[术语工具](references/terminology-banlist.md)检查本轮材料。没有活动规则时扫描只能确认文本提取情况。未提取的图像或原始对象须另行核对，报告实际覆盖范围。
+1. 确认目标语言、读者、体裁、写作范围和可用材料。需要构思时按[规划模块](../00-planning/MODULE.md)组织材料。已有结构可沿用，局部改稿不扩大范围。写作前查看当前[术语表](references/terminology-banlist.md)，核对标题、正文、图表中的用词。
+2. 按[查询方法](references/learn-from-papers.md)用 `catalog` 查看个人风格。优先采用用户点名或项目已选的风格。需要组织章节时，可结合主贡献和个人库中已有的 `01-writing/styles/index.md` 选一个风格。没有匹配项时仅用适用的全局要求。按语种和章节运行 `resolve`，以生效的个人库为基准打开返回的 `guide` 及其相关章节。空结果表示本次没有匹配的个人要求，仍使用本模块的通用指南。
+3. 按下表选读所写章节，核实事实、适用条件和引用。用户指定借鉴范文时，只读获准的范文、索引和相关段落。忠实翻译保留原意、符号、数据及结论强度。单独审稿按[审稿模块](../06-review/MODULE.md)处理。翻译、审稿或仅检查术语不自动重组章节。
+4. 交付文件前按[术语扫描](references/terminology-banlist.md)核对本轮稿件和源图。局部修改只核对受影响的内容，聊天片段直接对照。按语境复查命中与豁免，另看未提取的图像和嵌入对象。没有活动规则时扫描只能确认文本提取情况。报告实际覆盖范围。
 5. 仅在用户采用[工作区规范](../03-workspace/MODULE.md)的项目中按约定维护版本和[投稿目录](../03-workspace/references/submissions.md)。[定稿排版](../04-typesetting/MODULE.md)按本轮委托执行。聊天改句、咨询和单独学习不改论文工程。
 
 ## 按任务核查
@@ -20,9 +20,9 @@
 - 润色、压缩、双语翻译和返修按[改稿核对](references/verification.md)对照受影响的文字、公式、引文、图表和术语。面向审稿人的修订另按[回复与复审](../06-review/rebuttal.md)核查承诺。
 - [专利交底](references/patent-disclosure.md)沿用指定体裁、模板与附图。正式投稿按[目标要求](../04-typesetting/references/venue-check.md)核对具体年份和阶段。
 
-## 可选参考
+## 按章节选读
 
-以下各页提供核查材料和归纳个人要求时可以考虑的问题。只按当前任务选择，不作为固定章节、写法或用户问卷。
+各页包含通用核对项和分析范文时可观察的问题。数据库算法论文另有对应的写法与算例，可直接按需采用。章节顺序和篇幅由当前内容及模板决定，其他体裁不自动套用算法稿结构。
 
 | 关注点 | 参考页 |
 | --- | --- |
@@ -31,4 +31,3 @@
 | 问题背景与来源 | [引言、相关工作](sections/02-introduction-related-work.md) |
 | 研究内容与证据 | [定义、方法、理论或文献综合](sections/03-problem-method-theory.md) |
 | 结果与出处 | [实验、演示、结论、参考文献](sections/04-experiments-demo-conclusion.md) |
-| 观察或定制表达习惯 | [中文](references/chinese-writing.md)、[英文](references/english-writing.md) |

@@ -146,7 +146,7 @@ def resolve(rows, args):
 
 
 def guides():
-    """Expose long-form rules in the same selection as incremental rules."""
+    """Index user-created styles. Shared writing guides belong to the skill."""
     folder = local("01-writing/styles")
     for candidate in sorted(folder.glob("*/MODULE.md")):
         kind = candidate.parent.name
@@ -154,19 +154,10 @@ def guides():
         path = local(f"01-writing/styles/{kind}/MODULE.md")
         if kind == "*" or not path.is_file():
             raise ValueError("Invalid local writing guide")
-        yield guide_row(path, kind, "*")
-    for name, language in (("general-writing", "*"), ("contribution-narrative", "*"),
-                           ("chinese-writing", "zh"), ("english-writing", "en")):
-        path = local(f"01-writing/references/{name}.md")
-        if path.is_file():
-            yield guide_row(path, "*", language)
-
-
-def guide_row(path, kind, language):
-    title = next((line[2:].strip() for line in path.read_text(encoding="utf-8-sig").splitlines()
-                  if line.startswith("# ")), path.stem)
-    return dict(style="default", language=language, kind=kind, section="*",
-                focus="规范文档 " + path.stem, rule=title, guide=path.relative_to(home()).as_posix())
+        title = next((line[2:].strip() for line in path.read_text(encoding="utf-8-sig").splitlines()
+                      if line.startswith("# ")), path.stem)
+        yield dict(style="default", language="*", kind=kind, section="*",
+                   focus="规范文档 " + path.stem, rule=title, guide=path.relative_to(home()).as_posix())
 
 
 def catalog(rows):
@@ -185,7 +176,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("catalog", help="列出已有论文风格及规范入口")
     commands.add_parser("list", help="列出本地写作要求")
-    choose = commands.add_parser("resolve", help="选择本次写作要求")
+    choose = commands.add_parser("resolve", help="选择个人补充要求，guide 相对于个人库，通用规范见写作模块")
     choose.add_argument("--style", default="default", type=lambda s: unicodedata.normalize("NFC", s),
                         help="需要额外选用的命名偏好")
     choose.add_argument("--kind", action="append", help="一个自定义论文风格名，省略时只查全局要求")

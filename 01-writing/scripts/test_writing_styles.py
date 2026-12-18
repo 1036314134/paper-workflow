@@ -52,6 +52,19 @@ class WritingStyleTests(unittest.TestCase):
         self.run_cli("merge", "--a", rows=[RULE], code=2)
         self.assertFalse(self.home.exists())
 
+    def test_old_reference_copies_do_not_shadow_shared_guides(self):
+        refs = self.home / "01-writing/references"
+        refs.mkdir(parents=True)
+        for name in ("general-writing", "contribution-narrative", "chinese-writing", "english-writing"):
+            (refs / f"{name}.md").write_text("# Legacy copy", encoding="utf-8")
+        self.assertEqual(json.loads(self.run_cli("list")), [])
+        self.assertEqual(self.resolve(kind="*", language="zh"), [])
+        self.assertEqual(self.resolve(kind="*"), [])
+        row = dict(RULE, kind="*")
+        self.run_cli("merge", "--apply", rows=[row])
+        self.assertEqual(self.resolve(kind="*"), [row])
+        self.assertEqual(self.resolve(kind="*", language="zh"), [])
+
     def test_saving_twice_preserves_manual_preferences(self):
         self.home.mkdir()
         manual = self.home / "writing.md"

@@ -45,4 +45,4 @@ def plot_series(series, order, xlabel, ylabel, width, height, stem, style=None):
 
 - 按全篇方法顺序建立编码，按面板取子集。保留数据来源、列名和处理步骤，确保 Python / Matplotlib 脚本可复现。复用个人风格时固定版本，并说明运行所需的参数，不能把私人库打包进论文。
 - `paper_context` 设置 `pdf.fonttype = 42` 和 `ps.fonttype = 42`。默认导出矢量 EPS，无需 PPTX。中英文双语稿默认共用英文实验图。按模板可增加同源 PDF，另支持 SVG、PNG。`save_eps` 按当前字体识别并修复可解析的 Type 42 字形索引，必要时依赖 fontTools 与原字体文件。传入 `preview_dir` 可用 Ghostscript 渲染 EPS 预览。
-- 核对数据、点线、刻度、标记、区间与图例。检查字体替换、透明度、意外栅格化和裁边，按实际栏宽与黑白打印效果复核。回填论文后重编并查看插图所在页。修改规则或新增风格见[学习与维护](../learn-from-figures.md)。
+- 核对数据、点线、刻度、标记、区间与图例。检查字体替换、透明度、意外栅格化和裁边，按实际栏宽与黑白打印效果复核。[回填论文](../concept-pptx/references/paper-integration.md)后重编并查看插图所在页。修改规则或新增风格见[学习与维护](../learn-from-figures.md)。
