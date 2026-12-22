@@ -158,6 +158,8 @@ def agents(cfg):
 
 Write all Git commit messages in the inner {cfg["code"]}/ code repository in English, including subjects, bodies and merge messages, even while private. Keep the outer research and manuscript commit conventions separate. Rewriting existing history requires explicit authorization.
 
+For paper project renames, first ask which names and paths to change, what to back up and which remote actions to take. Wait for the user's reply before starting. Default to the in-place rename policy in paper-workflow (03-workspace/references/project-rename.md). Preserve existing conversations and experiment originals.
+
 Keep the outer research repository and all its Release assets private. Only {cfg["code"]}/ is a code submodule for independent reproduction. Pin a remotely obtainable commit. Never place private paths, credentials, manuscripts, personal notes or experimental logs in the code repository.
 
 Track main.tex and, when present, main_zh.tex in each registered manuscript directory, bibliographies, required templates, formal EPS, editable sources, recovery tools and verified small evidence. Do not track compiled manuscripts, Word drafts, raw experiment arrays, environments or local configuration. Keep run IDs immutable, receipts truthful and daily work independent of private Release publication. Use working/ at the project, manuscript and poster levels for local files. Check for unique inputs before cleanup.

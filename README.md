@@ -118,6 +118,8 @@ python -B 01-writing/scripts/terminology_banlist.py list --json
 
 已有目录可以继续使用。需要跨投稿管理时，可采用[研究主仓与复现代码仓](03-workspace/MODULE.md)模板。每次投稿在 `papers/<venue>/` 维护一份 `main.tex`，使用该稿件的语言。补充稿、审稿意见、回复、海报和实际投稿原件按需管理。
 
+**论文项目改名**默认按[仓库部署策略](03-workspace/references/project-rename.md)先询问，等你选定范围后再开始。可只改本地目录和工作区名称，也可同步 GitHub 仓库、当前稿件与图件，或继续改代码包。通常只备份将改动且无法从 Git 还原的内容，实验数据留在原处。
+
 - 初始化时，投稿目录名 `<venue>` 和 PDF 前缀各用 1 至 100 个字符，以英文字母或数字开头，其余可用英文字母、数字、点、下划线或连字符。避免连续的点、末尾的点、`.lock` 后缀和系统保留名。例如，目录用 `papers/VenueA/`，前缀用 `Study_VenueA`。
 - 编译后运行 [PDF 归档工具](03-workspace/references/paper-commit.md)。`--prefix` 与当前投稿配置保持一致，`--pdf` 只接收该投稿 `working/latex_build/` 下的一份 PDF。先核实主仓根目录或投稿目录中已由 Git 跟踪的 `.gitignore` 覆盖构建和归档文件。
 - 先预览，再按需加 `--apply`。当前版本命名为 `<Prefix>_YYYYMMDD_vN.pdf`，历史版本保存在 `backups/`。

@@ -110,6 +110,60 @@ class ArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unregistered"):
             self.prepare("broken", paper="papers/demo/..")
 
+    def test_rename_preserves_old_chain_and_uses_current_names_for_new_assets(self):
+        old = self.manuscript()
+        first = self.prepare("before", editions=["20261126v1"])
+        manifest = s.manifest_path(self.root, "before")
+        original = manifest.read_bytes()
+        old.parent.joinpath("backups").mkdir()
+        saved = old.rename(old.parent / "backups" / old.name)
+        paper = self.cfg["paper"]
+        self.cfg.update(repository="owner/renamed", repository_id=1)
+        with self.assertRaisesRegex(ValueError, "Invalid snapshot"):
+            self.chain()
+        self.cfg.update(previous_repositories=["owner/study"], pdf_prefix="New",
+                        papers={paper: dict(pdf_prefix="New", source="", status="draft")})
+        with self.assertRaisesRegex(ValueError, "historical registration"):
+            self.chain()
+        self.cfg["papers"][paper]["previous_pdf_prefixes"] = ["Demo"]
+        self.write("archive/workspace.json", s.canonical(self.cfg))
+        self.cfg = s.config(self.root)
+        self.assertEqual(self.chain(), [first])
+        self.assertNotIn(old.name, s.paper_files(self.root, self.cfg))
+        s.rebuild_stage(self.root, self.cfg, first)
+        self.write(paper + "/New_20261126_v1.pdf", saved.read_bytes())
+        with self.assertRaisesRegex(ValueError, "already recorded under a previous prefix"):
+            s.select(self.root, self.cfg, self.chain(), [], [], ["20261126v1"])
+        current = self.write(paper + "/New_20261127_v1.pdf", b"%PDF-1.5\nNew\n%%EOF")
+        second = self.prepare("after", runs=[], editions=["20261127v1"])
+        self.assertEqual(second["repository"], "owner/renamed")
+        self.assertEqual(second["pdfs"][0]["name"], current.name)
+        self.assertEqual(second["parent_sha256"], s.digest(s.canonical(first)))
+        self.assertEqual(manifest.read_bytes(), original)
+        out = self.root / "working/restored"
+        self.assertEqual(self.restore(dest=out), 4)
+        self.assertEqual((out / DATA).read_bytes(), (self.root / DATA).read_bytes())
+        for src in (saved, current):
+            self.assertEqual((out / paper / "backups" / src.name).read_bytes(), src.read_bytes())
+        remote = SimulatedRelease(self.root, self.cfg)
+        for wrong in (dict(id=2), dict(full_name="owner/study")):
+            with patch.object(remote, "request", return_value={**remote.repo, **wrong}):
+                with self.assertRaisesRegex(ValueError, "different research repository"):
+                    remote.private()
+
+    def test_rename_rejects_unpinned_repositories_and_ambiguous_prefixes(self):
+        for old, repo_id in [(["owner/past"], None), (["owner/past"], True), (["other/study"], 1),
+                             (["owner/code"], 1), (["owner/../past"], 1), ("owner/past", 1)]:
+            cfg = dict(self.cfg, repository_id=repo_id, previous_repositories=old)
+            self.write("archive/workspace.json", s.canonical(cfg))
+            with self.subTest(old=old, repo_id=repo_id), self.assertRaises(ValueError):
+                s.config(self.root)
+        self.transfer()
+        for aliases in (["demo"], ["bad/name"], "Old", ["Old", "Old"]):
+            self.cfg["papers"][self.cfg["paper"]]["previous_pdf_prefixes"] = aliases
+            with self.subTest(aliases=aliases), self.assertRaises(ValueError):
+                s.paper_registry(self.cfg)
+
     def test_two_venues_same_edition_old_manifest_and_offline_cli(self):
         self.manuscript()
         old = self.prepare("initial", runs=[], editions=["20261126v1"])
@@ -584,7 +638,8 @@ class ArchiveTests(unittest.TestCase):
         self.write("archive/history.json.gz", gzip.compress(s.canonical({DATA:s.digest(b"old"),
                                                                         old_pdf:s.digest(b"old"),
                                                                         supervision:s.digest(b"old")})))
-        self.cfg["legacy"] = True
+        self.cfg.update(legacy=True, repository="owner/renamed", repository_id=1,
+                        previous_repositories=[spec["repository"]])
         self.transfer()
         self.prepare("new")
         dest = self.root / "out"

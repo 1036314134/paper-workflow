@@ -176,12 +176,32 @@ def canonical(record):
     return json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
 
 
+def repository_names(cfg):
+    """Accept recorded names only for reading manifests. Remote requests use the current name."""
+    current = cfg["repository"]
+    previous = cfg.get("previous_repositories", [])
+    require(isinstance(previous, list), "Expected a list of previous repository names")
+    names = {current}
+    if previous:
+        require(type(cfg.get("repository_id")) is int and cfg["repository_id"] > 0,
+                "Pin the numeric repository ID before registering previous names")
+        owner = current.split("/")[0]
+        code = cfg["code_url"].removeprefix("https://github.com/").removesuffix(".git")
+        for name in previous:
+            require(re.fullmatch(r"[\w.-]+/[\w.-]+", relative(name)) and name not in names and
+                    key(name.split("/")[0]) == key(owner) and key(name) != key(code),
+                    f"Invalid previous research repository: {name}")
+            names.add(name)
+    return names
+
+
 def config(root):
     cfg = json.loads(local(root, "archive/workspace.json").read_bytes())
     require(re.fullmatch(r"[\w.-]+/[\w.-]+", cfg["repository"]) and
             re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+\.git", cfg["code_url"]),
             "Expected credential-free GitHub coordinates")
     relative(cfg["repository"])
+    repository_names(cfg)
     identifier(cfg["code"])
     paper_registry(cfg)
     for run in cfg.get("keep_runs", []):
@@ -212,10 +232,14 @@ def paper_registry(cfg):
         source = item.get("source")
         require(isinstance(source, str) and (not source or source in entries),
                 f"Unknown submission source for {path}")
-        stem = key(identifier(item.get("pdf_prefix")))
-        require(key(path) not in paths and stem not in prefixes, "Duplicate manuscript path or PDF prefix")
+        previous = item.get("previous_pdf_prefixes", [])
+        require(isinstance(previous, list), "Expected a list of previous PDF prefixes")
+        names = [identifier(value) for value in [item.get("pdf_prefix"), *previous]]
+        stems = {key(name) for name in names}
+        require(key(path) not in paths and len(names) == len(set(names)) and prefixes.isdisjoint(stems),
+                "Duplicate manuscript path or PDF prefix")
         paths.add(key(path))
-        prefixes.add(stem)
+        prefixes.update(stems)
     for path in entries:
         seen = set()
         while path:
@@ -233,9 +257,11 @@ def selected_paper(cfg, paper):
 
 
 def pdf_name(cfg, name, *, archived=False):
-    # A recorded asset may have an old edition label. Never infer one for a new submission.
+    # Old prefixes and edition labels apply only to recorded assets.
     label = r"(?:_[A-Za-z0-9-]+)?" if archived else r"(?:_(?:en|zh))?"
-    return re.fullmatch(re.escape(cfg["pdf_prefix"]) + r"_[0-9]{8}_v[1-9][0-9]*" + label + r"\.pdf", name)
+    previous = cfg.get("previous_pdf_prefixes", []) if archived else []
+    prefixes = "|".join(re.escape(value) for value in [cfg["pdf_prefix"], *previous])
+    return re.fullmatch(r"(?:" + prefixes + r")_[0-9]{8}_v[1-9][0-9]*" + label + r"\.pdf", name)
 
 
 def complete_editions(names):
@@ -344,12 +370,13 @@ def source_file(root, name, entries):
 def snapshots(root, cfg):
     """Read one unambiguous chain. A locally absent old file is never a deletion."""
     entries = paper_registry(cfg)
+    repositories = repository_names(cfg)
     folder = local(root, "archive/snapshots")
     records = []
     if cfg.get("legacy"):
         base = json.loads(local(root, "archive/manifest.json").read_bytes())
         pdf = json.loads(local(root, "archive/pdf.json").read_bytes())
-        require(base["repository"] == pdf["repository"] == cfg["repository"] and
+        require(base["repository"] == pdf["repository"] in repositories and
                 base["tag"] == pdf["tag"], "Legacy archive coordinates disagree")
         hashes = json.loads(gzip.decompress(local(root, "archive/history.json.gz").read_bytes()))
         require(base["files"] == len(hashes), "Invalid legacy inventory")
@@ -360,7 +387,7 @@ def snapshots(root, cfg):
         for p in sorted(folder.glob("*.json.gz")):
             record = json.loads(gzip.decompress(ordinary(p).read_bytes()))
             require(record["schema"] == 1 and not record.get("legacy") and
-                    record["repository"] == cfg["repository"] and
+                    record["repository"] in repositories and
                     p.name == record["tag"] + ".json.gz" and
                     re.fullmatch("[a-f0-9]{40}", record["code_commit"]), f"Invalid snapshot: {p}")
             parent = record["parent"]
@@ -560,8 +587,13 @@ def select(root, cfg, records, runs, extra, editions, paper=None):
         available = paper_files(root, cfg, paper)
         for edition in editions:
             edition_id(edition)
-            stem = f'{entries[paper]["pdf_prefix"]}_{edition[:8]}_{edition[8:]}'
-            names = [stem + end for end in (".pdf", "_en.pdf", "_zh.pdf") if stem + end in available]
+            version = f"_{edition[:8]}_{edition[8:]}"
+            endings = (".pdf", "_en.pdf", "_zh.pdf")
+            for prefix in entries[paper].get("previous_pdf_prefixes", []):
+                require(not any(prefix + version + end in old_pdf for end in endings),
+                        f"PDF edition already recorded under a previous prefix: {prefix}{version}")
+            stem = entries[paper]["pdf_prefix"] + version
+            names = [stem + end for end in endings if stem + end in available]
             require(names, f"Missing PDF: {stem}.pdf")
             complete_editions(names)
             for name in names:
