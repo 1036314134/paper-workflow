@@ -37,7 +37,7 @@ BY_KIND = {
         "fill": ("plain", "tint", "solid"),
         "outline": ("none", "ink", "accent"),
         "connector": ("solid", "dashed", "block"),
-        "flow": ("horizontal", "vertical"),
+        "flow": ("horizontal", "vertical"),  # Accept historical previews on read.
         "shadow": ("none", "soft"),
     },
 }
@@ -287,6 +287,9 @@ def save(spec: dict, name: str, *, confirmed=False, revise=False, details=None) 
     if not confirmed:
         raise ValueError("Saving requires explicit confirmation of this style")
     validate(spec)
+    if "flow" in spec:
+        spec = {k: v for k, v in spec.items() if k != "flow"}
+        validate(spec)
     _name(name)
     current = catalog()
     old = _by_name(current, name)

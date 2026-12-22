@@ -85,7 +85,7 @@ python -B 01-writing/scripts/terminology_banlist.py list --json
 
 > 只修改“我的流程图”的节点间距，保留其他设置。先给我看新旧效果，确认后保存新版。
 
-[学习流程](02-figures/learn-from-figures.md)区分所有图、某个图种和某一风格的要求。脚本可从 PNG、JPEG、WebP 估计颜色，布局、字形和线型需看原图判断。当前研究内容独立构图，参考图的文字、公式、数据、标识和独特布局不进入个人库。
+[学习流程](02-figures/learn-from-figures.md)区分所有图、某个图种和某一风格的要求。脚本可从 PNG、JPEG、WebP 估计颜色。参考图主要用来学习标签写法、字形、边框、线条、配色和图形表达。每张图根据当前内容和版面独立构图，选用风格不会固定分区比例、排列方向或面板数量。
 
 选图器优先显示已登记样图，缺少样图时用独立示例。保存后可按名称或编号使用最新版，按固定版本复现旧图。查看[个人风格参数与命令](02-figures/personal-styles.md)了解取色、预览、保存及历史版本对比。
 
@@ -113,6 +113,12 @@ python -B 01-writing/scripts/terminology_banlist.py list --json
 | [检查排版](04-typesetting/MODULE.md) | 只检查正文页数上限、表格溢出和图题遮挡。 |
 | [设计与监督实验](05-experiments/MODULE.md) | 检查对照是否公平，指出可能导致评估偏差的地方。 |
 | [模拟审稿](06-review/MODULE.md) | 从审稿人的角度指出最影响论文结论的三个问题，并标注依据。 |
+
+## 自动提交与推送
+
+可以直接委托助手“以后每次完成论文项目修改并检查通过后，自动 commit 和 push 到当前分支的上游”。助手按[任务收尾与 Git 授权](03-workspace/MODULE.md#任务收尾与-git-授权)记录和执行长期委托，无需每次提醒。单次可说“这次不推送”或“只改文件”，也可撤回长期委托。只提交本轮可隔离的改动，推送后核验远端提交号。
+
+长期委托保存在本机技能目录的 `private/git-authorization.md`，不随公开仓库分发。全新安装不预授权 Git 操作。执行时机是助手完成受托任务并核验交付物后，手工编辑文件不会触发推送。
 
 ## 可选的投稿工作区
 
@@ -172,7 +178,7 @@ python -B 03-workspace/scripts/test_workflow_suite.py
 python -B 04-typesetting/scripts/test_check_pdf_layout.py
 ```
 
-首次查询风格时返回 `[]` 属于正常结果。工作区的迁移、Git 提交、远端备份和对外发布均需单独授权。
+首次查询风格时返回 `[]` 属于正常结果。迁移、远端附件备份和对外发布不在日常 Git 委托范围内。
 
 ## 许可证
 

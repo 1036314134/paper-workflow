@@ -83,6 +83,23 @@ class Figures(unittest.TestCase):
         self.assertEqual((self.work / "before.png").read_bytes(), (self.work / "after.png").read_bytes())
         self.cli("preview", "--style", "1", "--out", "after.png", ok=False)
 
+    def test_legacy_preview_direction_is_not_part_of_new_styles(self):
+        legacy = dict(self.diagram, flow="vertical")
+        self.assertNotIn("flow", node_style())
+        self.assertEqual(node_style(legacy), node_style(self.diagram))
+        saved = profiles.save(legacy, "Sample", confirmed=True)
+        self.assertEqual(saved["visual"], self.diagram)
+        self.assertEqual(legacy["flow"], "vertical")
+        path = profiles.library() / "1-1.json"
+        path.write_text(json.dumps(dict(saved, visual=legacy)), encoding="utf-8")
+        old = profiles.resolve("1@1")
+        updated = profiles.save(old["visual"], "Sample", confirmed=True, revise=True)
+        self.assertEqual(profiles.resolve("1@1")["visual"], legacy)
+        self.assertEqual(updated["visual"], self.diagram)
+        self.assertEqual(node_style("1@1"), node_style("1"))
+        with self.assertRaises(ValueError):
+            profiles.save(dict(kind="concept", flow="horizontal"), "OnlyLayout", confirmed=True)
+
     def test_stable_number_and_revisions(self):
         first = profiles.save(self.diagram, "甲", confirmed=True)
         profiles.save(self.chart, "乙", confirmed=True)

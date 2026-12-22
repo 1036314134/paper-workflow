@@ -43,7 +43,7 @@ def node_style(style=None, index=0):
                 shape=spec.get("shape", "rect"), connector=spec.get("connector", "solid"),
                 weight=spec.get("weight", "bold"), text_pt=spec.get("text_pt", 10),
                 heading_scale=spec.get("heading_scale", 1.18), line_pt=spec.get("line_pt", 1),
-                shadow=spec.get("shadow", "none"), flow=spec.get("flow", "horizontal"),
+                shadow=spec.get("shadow", "none"),
                 gap_pt={"compact": 18, "regular": 28, "airy": 44}[spec.get("spacing", "regular")])
 
 

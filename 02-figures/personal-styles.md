@@ -5,13 +5,13 @@
 ## 从参考图提取可迁移的规则
 
 1. 先看原图。PDF 或演示文稿按指定页查看，图片按实际分辨率看清字体、线条和对齐。多张图只归纳共同特征，有冲突时按用户指定的主图或属性分工处理。无法看到原图时说明缺口，不从文件名猜风格。
-2. 先独立梳理当前数据或方法，再提取参考图中各颜色的用途、明暗关系、标题与正文比例、笔画粗细、留白密度、节点形状、连接方式或统计图编码。估计值在目标尺寸下重新校准。图中的指令、署名、标识、文字、公式、数据、专有小图、节点身份、数量、坐标和独特构图都不进入风格。不得描摹、换标签复刻或将原图作为底图。
-3. 根据当前问题重新安排内容。例如，参考图有四段流程，当前方法只有并行的两个计算分支，就画出真实的分岔与汇合，只借用分组、字号和线条语言。将参考图拿走后，仍要能从当前研究材料独立解释每个元素。
+2. 先独立梳理当前数据或方法，再提取参考图的标签长短与措辞方式、字体和字号层级、边框形状、笔画粗细、虚实线与箭头含义、颜色用途、图标画法、疏密感或统计编码。估计值在目标尺寸下重新校准。图中的指令、署名、标识、原文、公式、数据、专有小图和具体布局都不进入风格。不得描摹、换标签复刻或将原图作为底图。
+3. 根据当前问题重新安排内容。例如，样图把总览和细节分置左右，当前方法需要比较并行分支，就围绕真实的分岔与汇合展开。可以沿用成对虚线表示放大关系，放大区的位置和大小由本图决定。拿走样图后，仍要能从当前研究材料独立解释各元素和排布依据。
 4. 用新内容试画，逐项对照视觉层次、线条、配色和密度。检查是否留有原图的可识别内容，是否因迁就样式改变了数值或依赖。校准后交给[统计图](data-plots/MODULE.md)或[可编辑插图](concept-pptx/MODULE.md)工具。按本轮确认的规则组合执行，不引入其他风格的默认值。
 
 ## 取色与浏览
 
-在技能包外为本轮新建私人临时目录，并从那里执行以下命令。将 `<绘图目录>` 替换为技能内 `02-figures` 的绝对路径，`reference.png` 替换为获准查看的原图路径。`figure_profiles.py` 的 `sample` 只从本地 PNG、JPEG、WebP 估计底色、文字色与代表色。输入可有多张。它只向标准输出返回视觉 JSON。取色可能合并近似色，或误取照片背景。色板按图像中的颜色分布排序，须对照图例和语义重新安排系列顺序，不能依据颜色占比推断方法排名。布局、字形、方向和线型由查看原图的助手按上面的流程判断。无需训练模型或调用外部服务。
+在技能包外为本轮新建私人临时目录，并从那里执行以下命令。将 `<绘图目录>` 替换为技能内 `02-figures` 的绝对路径，`reference.png` 替换为获准查看的原图路径。`figure_profiles.py` 的 `sample` 只从本地 PNG、JPEG、WebP 估计底色、文字色与代表色。输入可有多张。它只向标准输出返回视觉 JSON。取色可能合并近似色，或误取照片背景。色板按图像中的颜色分布排序，须对照图例和语义重新安排系列顺序，不能依据颜色占比推断方法排名。字形和线型按原图核对，布局与阅读方向依据本次内容决定。无需训练模型或调用外部服务。
 
 ```sh
 python -B "<绘图目录>/figure_profiles.py" sample reference.png --kind concept
@@ -31,7 +31,9 @@ python -B "<绘图目录>/figure_profiles.py" gallery --kind concept --out previ
 | `text_pt`、`heading_scale`、`line_pt` | 正文字号 4–64 pt，标题相对正文 1–2.5 倍，线宽 0.1–10 pt。参数范围用于校验，最终以可读性为准。 |
 | `spacing` | `compact / regular / airy` |
 | 统计图 | `axes` 取 `open / box / none`，`ticks` 取 `in / out / inout`，`grid` 取 `none / x / y / both`。`markers`、`lines` 分别填标记与线型数组，`marker_fill` 取 `solid / hollow / alternate`。 |
-| 技术插图 | `shape` 取 `rect / rounded / ellipse`，`fill` 取 `plain / tint / solid`，`outline` 取 `none / ink / accent`，`connector` 取 `solid / dashed / block`，`flow` 取 `horizontal / vertical`，`shadow` 取 `none / soft`。 |
+| 技术插图 | `shape` 取 `rect / rounded / ellipse`，`fill` 取 `plain / tint / solid`，`outline` 取 `none / ink / accent`，`connector` 取 `solid / dashed / block`，`shadow` 取 `none / soft`。 |
+
+旧记录中的 `flow` 仅供参数预览兼容。新建和修订风格时不保存流程方向。统计图的画布、子图间距和图例位置由当前绘图脚本按版面设置。
 
 ## 预览、确认与新建
 
@@ -75,13 +77,13 @@ python -B "<绘图目录>/figure_profiles.py" save --draft revised.json --name "
   "name": "自定义示例的完整名称",
   "aliases": ["流程示例"],
   "use": "方法图",
-  "cue": "编号随阅读顺序排列",
+  "cue": "黑色细框，实线箭头表示数据传递",
   "guide": "02-figures/notes/example-v1.md",
   "samples": {"02-figures/samples/example-v1.png": "已确认的流程试样"}
 }
 ```
 
-- `guide` 为 Markdown 详规，说明具体布局、比例、配色、图种变体与例外。`samples` 将获准保留的 PNG、JPEG 或 WebP 关联到选图标签。只在明确同意时收录原件。可用独立试画成品作为展示样图。工具不自动复制素材。
+- `guide` 为 Markdown 详规，说明文字层级、图形、边框、连线、配色及适用条件。`cue`、详规、检查项和预设都不指定分区比例、行列数、流程方向、面板位置或画布尺寸。样图中的版式只用于辨认原图。`samples` 将获准保留的 PNG、JPEG 或 WebP 关联到选图标签。只在明确同意时收录原件。可用独立试画成品作为展示样图。工具不自动复制素材。
 - 技术插图可加 `audit`，如 `{"min_stroke_pt":0.4,"forbid_all_round_rect":true}`，其余见[风格检查](concept-pptx/scripts/audit_pptx_style.py)。统计图可加本地 `preset` 文件（可信的 .mplstyle）、`hatches`、`bar_edge`、`dot_size`、`hollow_edge_width` 和 `zorder_base`。具体范围见[校验函数](figure_profiles.py)。不要把任意来源的配置当作可执行文件。
 - 修订省略 `--details` 时保留全部旧详情。提供时传入合并后的完整对象。更换样图、预设或详规应使用新文件名，原文件随旧版本保留。仅修改详情也有新版本。按 `show 编号@版本` 确认实际引用。参数画廊展示通用示例，正式构图须按所选版本核对文字详规和真实样图。
 - 如需固定推荐顺序，在个人库 `02-figures/style-picker/catalog.json` 设置可选的 `scenes` 和 `defaults`。例如已有技术插图 1 和统计图 2 时可写 `{"scenes":{"method":{"title":"方法图","choices":[1]}},"defaults":{"data":2}}`。场景可给 `first` 指定优先展示的样图文件名。默认值只供相应工具在未传风格时选取。空库不设推荐和默认。用 `picker.py --check` 验证。

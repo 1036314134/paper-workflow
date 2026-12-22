@@ -19,7 +19,7 @@
 
 ## 应用视觉参数
 
-将 `02-figures` 加到本轮 Python 导入路径。用 [concept_style.py](../../concept_style.py) 的 `node_style(style, index)` 得到颜色、字号、间距、连接、形状和方向等绘图参数。`style` 接受临时字典、名称、编号、版本或 `None`。先根据当前机制计算节点与连线。使用 python-pptx 时可直接创建单个可编辑节点。
+将 `02-figures` 加到本轮 Python 导入路径。用 [concept_style.py](../../concept_style.py) 的 `node_style(style, index)` 得到颜色、字号、间距、连接和形状等绘图参数。`style` 接受临时字典、名称、编号、版本或 `None`。先根据当前机制计算节点与连线。使用 python-pptx 时可直接创建单个可编辑节点。
 
 ```python
 from concept_style import add_node, node_style
@@ -30,7 +30,7 @@ def add_step(slide, label, box, style=None, index=0):
     return item, appearance
 ```
 
-`box` 是当前内容所需的左、上、宽、高，单位为点。绘制者负责根据 `background`、`flow`、`connector` 和 `gap_pt` 设置幻灯片背景、实际布局及连接符。`soft` 阴影依赖演示主题。使用其他制图工具时按同一套视觉参数构图。按前景和背景反差检查浅色底或深色底文字。
+`box` 是当前内容所需的左、上、宽、高，单位为点。绘制者根据实际依赖和目标版面选择方向与布局，用 `background`、`connector` 和 `gap_pt` 设置背景、连接符和局部间距。`soft` 阴影依赖演示主题。使用其他制图工具时沿用视觉参数。按前景和背景反差检查浅色底或深色底文字。
 
 ## 原生分组与对象映射
 

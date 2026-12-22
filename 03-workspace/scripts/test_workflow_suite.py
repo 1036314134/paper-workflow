@@ -10,7 +10,7 @@ import audit_workspace_layout as audit
 import init_workspace as init
 
 # Historical commit round trips use a separate, explicitly authorized test suite.
-MODULES = ("test_init_workspace", "test_paper_commit.PaperSources", "test_private_layout",
+MODULES = ("test_init_workspace", "test_paper_commit.PaperSources", "test_push_checked", "test_private_layout",
            "test_paper_pdfs", "test_workspace", "test_migrate_workspace", "test_submission_flow")
 
 

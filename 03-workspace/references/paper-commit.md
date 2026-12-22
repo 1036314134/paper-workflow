@@ -1,6 +1,6 @@
 # 稿件的版本管理、归档与恢复
 
-仅适用于选择工作区模板的项目。提交计划和提交命令仅在获得本轮明确提交授权后使用。`paper_commit.py` 负责核对稿件目录内的本轮差异，`paper_pdfs.py` 处理本机编译稿。两个工具均不推送、不上传附件、不备份整座私仓。仅做方案或在聊天中返回文字时无需启动流程。需要原样保留的 PDF 可在私有主仓按里程碑使用 `scripts/archive.py prepare --tag <tag> --pdf-version YYYYMMDDvN` 选入增量。
+仅适用于选择工作区模板的项目。按[任务收尾与 Git 授权](../MODULE.md#任务收尾与-git-授权)核对本轮或长期委托，获准提交时在编辑前准备计划。`paper_commit.py` 负责核对稿件目录内的本轮差异，`paper_pdfs.py` 处理本机编译稿。两个工具均只做本地操作。仅做方案或在聊天中返回文字时无需启动流程。需要原样保留的 PDF 可在私有主仓按里程碑使用 `scripts/archive.py prepare --tag <tag> --pdf-version YYYYMMDDvN` 选入增量。
 
 ## 动笔前
 
@@ -81,5 +81,7 @@ python -B "<SkillDir>/03-workspace/scripts/paper_commit.py" commit --repo "<Pape
 ```
 
 `checked` 表示当前差异与独立预期稿一致。工具核对拟跟踪的主稿入口 `main.tex`。`commit` 会重查仓库和计划，锁定真实索引，在临时索引内仅写入经核对的稿件路径。新布局在私有根的 Git 历史中使用完整相对路径，可用 `git show <旧提交号>:papers/<venue>/main.tex` 查旧稿。旧独立仓相应使用 `git show <旧提交号>:main.tex`。首次提交没有前一版。需要撤回时先查状态，再按用户授权处理，不做破坏性重置。
+
+`committed` 后核实提交内容。已授权推送时，用任务起点、最终 `head` 和实际仓库根执行[核验推送](../MODULE.md#核验推送)。本轮只有这一笔提交时，起点应等于返回的 `previous`。首次提交没有可核对的上游起点，另按建仓授权处理。
 
 `no_changes` 表示无差异，停止提交。`blocked` 或非零退出时保留编辑、暂存及计划目录，报告具体原因。新增范围、删除、重命名、未能核实的宏引用、定制提交钩子或已有其他工作需要单独复核，不能改用普通整仓提交。若系统提示提交已生成但索引安装失败，先核对 `HEAD`、`git status` 和保留的索引路径，禁止盲目重复提交。交付时说明提交号或未提交原因。

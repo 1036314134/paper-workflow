@@ -40,7 +40,7 @@ def _data(spec):
 
 def _concept(spec):
     s = node_style(spec)
-    vertical = s["flow"] == "vertical"
+    vertical = spec.get("flow") == "vertical"  # Legacy sample orientation only.
     size, gap = s["text_pt"], s["gap_pt"]
     w, h = size*10, size*5
     width, height = (w, h*3+gap*2) if vertical else (w*3+gap*2, h)
@@ -115,7 +115,7 @@ a{color:#165a5b}summary{cursor:pointer}pre{overflow:auto;font-size:13px}
     if not rows:
         content.append("<p>暂无匹配的风格。可以直接绘图，或提供参考图。</p>")
     else:
-        content.append("<p>以下预览使用示例内容。回复编号或名称即可选用，指定版本时可用编号加 @ 和版本号。</p>")
+        content.append("<p>示例只展示外观，实际布局随内容调整。回复编号或名称即可选用，指定版本时可用编号加 @ 和版本号。</p>")
     content.append("<main>")
     for row in rows:
         spec = row["visual"]

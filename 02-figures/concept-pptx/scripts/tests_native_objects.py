@@ -328,7 +328,7 @@ class StyleAuditTests(unittest.TestCase):
         with patch.dict('os.environ', PAPER_WORKFLOW_HOME=str(home)):
             self.assertFalse(audit.audit_pptx(self.path)['warnings'])
             self.assertFalse(home.exists())
-            spec = {'kind': 'concept', 'flow': 'horizontal'}
+            spec = {'kind': 'concept', 'fill': 'plain'}
             checks = {'id': 'sample', 'audit': {'max_base_tiers': 6}}
             audit.figure_profiles.save(spec, 'Test', confirmed=True, details=checks)
             audit.figure_profiles.save(spec, 'Test', confirmed=True, revise=True, details={'id': 'sample'})

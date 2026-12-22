@@ -59,6 +59,17 @@ class PlotStyles(unittest.TestCase):
                 with p.paper_context(style=draft):
                     self.assertEqual(p.series_styles(["A"])["A"]["color"], p.COLORS[0])
 
+    def test_legacy_preset_does_not_override_project_layout(self):
+        self.preset()
+        with (self.home / "curve.mplstyle").open("a", encoding="utf-8") as file:
+            file.write("figure.figsize: 8, 3\nfigure.subplot.left: 0.3\nlegend.loc: upper right\n")
+        p = self.plot
+        for size in ([3, 6], [5, 2]):
+            layout = {"figure.figsize": size, "figure.subplot.left": 0.15, "legend.loc": "lower left"}
+            with p.mpl.rc_context(layout), p.paper_context(style="Curve@1"):
+                self.assertEqual({key: p.mpl.rcParams[key] for key in layout}, layout)
+                self.assertEqual(p.mpl.rcParams["lines.markersize"], 11)
+
     def test_explicit_default_name_precedes_configured_default(self):
         p = self.plot
         self.preset()

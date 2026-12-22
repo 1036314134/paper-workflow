@@ -56,7 +56,10 @@ def paper_context(language="en", font=None, style=None):
         raise ValueError("language must be 'en' or 'zh'")
     spec, details = _selection(style)
     with mpl.rc_context():
-        # Start from neutral visual defaults, preserving interactive/backend state.
+        # The current project owns the canvas and layout, even with a legacy preset.
+        layout = {k: mpl.rcParams[k] for k in mpl.rcParams
+                  if k in {"figure.figsize", "figure.autolayout", "legend.loc"}
+                  or k.startswith(("figure.subplot.", "figure.constrained_layout."))}
         mpl_style.use("default")
         if "preset" in details:
             _load_preset(details["preset"])
@@ -66,6 +69,7 @@ def paper_context(language="en", font=None, style=None):
             for prop, key in (("marker", "markers"), ("linestyle", "lines")):
                 if prop in cycle:
                     spec.setdefault(key, cycle[prop])
+        mpl.rcParams.update(layout)
         mpl.rcParams.update(_settings(spec, language, font))
         token = _active.set((spec, details))
         try:
