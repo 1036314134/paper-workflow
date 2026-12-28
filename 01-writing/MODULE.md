@@ -33,7 +33,8 @@
 | 关注点 | 参考页 |
 | --- | --- |
 | 不同研究材料如何核实 | [材料核对](methods/index.md) |
-| 论文前置信息 | [标题、摘要、关键词](sections/01-title-abstract-keywords.md) |
+| 标题与关键词 | [论文前置信息](sections/01-title-abstract-keywords.md) |
+| 各类论文的摘要 | [摘要的全局写法](sections/01-title-abstract-keywords.md#摘要的全局写法) |
 | 问题背景与来源 | [引言、相关工作](sections/02-introduction-related-work.md) |
 | 研究内容与证据 | [定义、方法、理论或文献综合](sections/03-problem-method-theory.md) |
 | 结果与出处 | [实验、演示、结论、参考文献](sections/04-experiments-demo-conclusion.md) |
