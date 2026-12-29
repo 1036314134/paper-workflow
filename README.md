@@ -112,7 +112,12 @@ python -B 01-writing/scripts/terminology_banlist.py list --json
 | [管理投稿与返修](03-workspace/MODULE.md) | 核对送审版本和当前修订稿，按审稿人整理回复。 |
 | [检查排版](04-typesetting/MODULE.md) | 只检查正文页数上限、表格溢出和图题遮挡。 |
 | [设计与监督实验](05-experiments/MODULE.md) | 检查对照是否公平，指出可能导致评估偏差的地方。 |
+| [GPU 资源调度](05-experiments/gpu-scheduler/SKILL.md) | 根据历史显存峰值安排两组实验，能并行就并行，资源不足时排队。 |
 | [模拟审稿](06-review/MODULE.md) | 从审稿人的角度指出最影响论文结论的三个问题，并标注依据。 |
+
+## 跨项目调度 GPU 实验
+
+实验模块已接入独立技能 `gpu-scheduler`。需要单独调用时，将 `05-experiments/gpu-scheduler` 目录链接或复制到宿主技能目录下的 `gpu-scheduler`，刷新技能列表。两种入口使用同一用户的本机队列。支持 Windows 和 Linux 上由 `nvidia-smi` 识别的单卡任务。运行前按[使用说明](05-experiments/gpu-scheduler/references/usage.md)预估和申请资源。已启动或绕过入口的程序不会被接管。
 
 ## 自动提交与推送
 
@@ -169,6 +174,7 @@ python -B 02-figures/scripts/test_check_figure.py
 python -B 01-writing/scripts/test_check_revision.py
 python -B 07-literature/scripts/test_check_citations.py
 python -B 05-experiments/scripts/test_check_results.py
+python -B -m unittest discover -s 05-experiments/gpu-scheduler/scripts
 python -B 06-review/scripts/test_check_rebuttal.py
 python -B tests/test_learning.py
 python -B 02-figures/concept-pptx/scripts/tests_native_objects.py

@@ -1,0 +1,4 @@
+interface:
+  display_name: "GPU 实验调度"
+  short_description: "运行前预估显存，跨项目和会话安排 GPU 并行、独占与排队"
+  default_prompt: "请用 $gpu-scheduler 查看当前显卡资源，结合历史实测预估这个实验能否与现有任务并行。"
