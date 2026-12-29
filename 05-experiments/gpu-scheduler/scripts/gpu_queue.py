@@ -15,6 +15,7 @@ RESERVE = 2048
 MAX_JOBS = 2
 WARMUP = 8
 BUSY = 85
+MIN_SAMPLES = 3
 
 
 def read():
@@ -94,13 +95,35 @@ def live_jobs(state):
     return jobs
 
 
-def describe(state, profile, requested=None):
+def describe(state, profile, requested=None, reference=None):
+    """Only exact measurements enable sharing. A related run is a planning hint."""
     record = state["profiles"].get(profile, {})
     history = list(record.get("imports", {}).values())
     if "measured" in record:
         history.append(record["measured"])
-    return dict(**estimate(history, requested),
-                solo_mib=estimate(history, requested, solo=True)["budget_mib"])
+    result = dict(**estimate(history, requested),
+                  solo_mib=estimate(history, requested, solo=True)["budget_mib"])
+    lower_bound = max(record.get("recheck_mib", 0), record.get("observed_floor_mib", 0))
+    if lower_bound:
+        # An incomplete run establishes a lower bound, not a successful sample.
+        bound = dict(kind="process", peak_mib=lower_bound, samples=1)
+        padded = estimate(history + [bound], requested)["budget_mib"]
+        if padded > (result["budget_mib"] or 0):
+            result.update(basis="observed_floor", budget_mib=padded)
+        result.update(observed_floor_mib=lower_bound,
+                      solo_mib=estimate(history + [bound], requested, solo=True)["budget_mib"])
+        if record.get("recheck_mib"):
+            result["recheck_mib"] = record["recheck_mib"]
+    elif not history and reference:
+        prior = describe(state, reference)
+        if not prior["samples"] or prior.get("recheck_mib"):
+            raise ValueError("reference requires usable measurements")
+        result.update(reference=reference, reference_samples=prior["samples"],
+                      budget_mib=max(prior["budget_mib"], requested or 0),
+                      solo_mib=max(prior["solo_mib"], requested or 0))
+        if not requested or requested < prior["budget_mib"]:
+            result["basis"] = "reference"
+    return result
 
 
 def eligible(gpus, selector):
@@ -146,10 +169,16 @@ def charge(values):
     return sum(values) if values and None not in values else 0
 
 
+def observed(values):
+    """Lower bound even when another process on the same job is unmeasurable."""
+    return sum(v for v in values if v is not None)
+
+
 def decide(gpus, jobs, request, sizing):
     """FIFO among eligible cards. Only the holder of the lock can act on this snapshot."""
     budget = sizing["budget_mib"]
-    exclusive = request["exclusive"] or budget is None
+    cold = not sizing["samples"] or bool(sizing.get("recheck_mib"))
+    exclusive = request["exclusive"] or cold
     # When no physical card can fit the sharing margin, try a dedicated slot.
     # Keep framework overhead, the caller's floor and the full device reserve.
     candidates = [g for g in gpus if g["uuid"] in request["eligible"]]
@@ -173,8 +202,12 @@ def decide(gpus, jobs, request, sizing):
         # remaining growth, or their full budgets if per-PID usage is unavailable.
         pending = sum(max(0, j["budget_mib"] - charge(owners.get(j["job"]))) for j in active)
         available = int(g["free_mib"] - RESERVE - pending)
+        # Do not interpret an unknown footprint as a 1 MiB job. This is a
+        # headroom check for the first run, not a prediction of its peak.
+        floor = max(1, int((g["total_mib"] - RESERVE) / 2)) if cold else 1
+        required = max(floor, budget or 0)
         reasons = []
-        if (budget or 1) + RESERVE > g["total_mib"]:
+        if required + RESERVE > g["total_mib"]:
             reasons.append("exceeds_capacity")
         if any(uid in j["eligible"] and (j.get("budget_mib") or 1) + RESERVE <= g["total_mib"]
                for j in before):
@@ -187,14 +220,14 @@ def decide(gpus, jobs, request, sizing):
             reasons.append("exclusive")
         # A worker can grow between the monitor tick and this admission. Even
         # incomplete per-PID counters can prove a budget has been exceeded.
-        if any(sum(v for v in owners.get(j["job"], ()) if v is not None) > j["budget_mib"]
-               for j in active):
+        if any(observed(owners.get(j["job"], ())) > j["budget_mib"] for j in active):
             reasons.append("over_budget")
         if len(active) >= MAX_JOBS:
             reasons.append("slots")
-        if any(time.time() - j["started"] < WARMUP for j in active):
+        if any(time.time() - j["started"] < WARMUP or j.get("gpu_samples", 0) < MIN_SAMPLES
+               for j in active):
             reasons.append("warming_up")
-        if available < (budget or 1):
+        if available < required:
             reasons.append("vram")
         if g["util"] >= BUSY or any(j.get("recent_util", 0) >= BUSY for j in active):
             reasons.append("gpu_busy")
@@ -203,12 +236,15 @@ def decide(gpus, jobs, request, sizing):
         if g["ram_free_mib"] is None or g["ram_free_mib"] < RESERVE + request["ram_mib"] + sum(
                 j["ram_mib"] for j in running):
             reasons.append("host_ram")
-        results.append(dict(gpu=uid, index=g["index"], available_mib=available,
+        results.append(dict(gpu=uid, index=g["index"], available_mib=available, required_mib=required,
                             active=len(active), reasons=reasons, util=g["util"]))
     if not results:
         raise ValueError("eligible GPU disappeared")
     ready = [r for r in results if not r["reasons"]]
-    target = min(ready, key=lambda r: (r["active"], r["util"], -r["available_mib"])) if ready else None
+    if cold:
+        target = max(ready, key=lambda r: (r["available_mib"], -r["util"]), default=None)
+    else:
+        target = min(ready, key=lambda r: (r["active"], r["util"], -r["available_mib"]), default=None)
     impossible = all("exceeds_capacity" in r["reasons"] for r in results)
-    return dict(**sizing, exclusive=exclusive, gpu=target["gpu"] if target else None,
+    return dict(**sizing, needs_measurement=cold, exclusive=exclusive, gpu=target["gpu"] if target else None,
                 decision="start" if target else "infeasible" if impossible else "queue", cards=results)

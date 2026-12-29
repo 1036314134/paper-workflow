@@ -1,6 +1,7 @@
 """Inspect or schedule one foreground GPU command. All storage is user-local."""
 import argparse
 from collections import deque
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,22 @@ SAMPLE = 2
 
 def report(**data):
     print(json.dumps(data, allow_nan=False), file=sys.stderr, flush=True)
+
+
+def profile_key(name, config):
+    if config is None:
+        return name
+    if not name or config.as_posix().startswith("//") or not config.is_file():
+        raise ValueError("--config requires a profile and a local configuration file")
+    with config.open("rb") as stream:
+        data = stream.read(4 * 1024 * 1024 + 1)
+    if not data or len(data) > 4 * 1024 * 1024:
+        raise ValueError("expected a nonempty configuration of at most 4 MiB")
+    return name + ":cfg-" + sha256(data).hexdigest()[:24]
+
+
+def size_for(args, state):
+    return queue.describe(state, args.profile, args.mib, args.reference)
 
 
 def import_history(args):
@@ -54,7 +71,7 @@ def inspect(args):
     gpus, jobs = probe(), queue.live_jobs(state)
     if args.action == "status":
         return dict(gpus=gpus, jobs=jobs, reserve_mib=queue.RESERVE, max_jobs=queue.MAX_JOBS)
-    return queue.decide(gpus, jobs, request_for(args, gpus), queue.describe(state, args.profile, args.mib))
+    return dict(profile=args.profile, **queue.decide(gpus, jobs, request_for(args, gpus), size_for(args, state)))
 
 
 def current(state, job):
@@ -67,19 +84,27 @@ def finish(job, result=None):
         if not row:
             return
         state["jobs"].remove(row)
-        if result is not None:
+        if result is not None and not result.get("config_changed"):
             profile = state["profiles"].setdefault(row["profile"], {})
             profile["last"] = result
-            if result["exit_code"] == 0 and result["memory_samples"] >= 3 and result["peak_mib"] > 0:
+            peak = result["peak_mib"] or 0
+            if (result["exit_code"] == 0 and result["memory_samples"] >= queue.MIN_SAMPLES
+                    and peak > 0 and not result.get("missed")):
                 old = profile.get("measured", {})
                 profile["measured"] = dict(kind="process", samples=old.get("samples", 0) + 1,
-                                           peak_mib=max(result["peak_mib"], old.get("peak_mib", 0)))
+                                           peak_mib=max(peak, old.get("peak_mib", 0)))
+                if (row["exclusive"] and row.get("rechecking")
+                        and row["rechecking"] == profile.get("recheck_mib")):
+                    profile.pop("recheck_mib", None)
+            elif row["budget_mib"] and peak > row["budget_mib"]:
+                profile["recheck_mib"] = max(peak, profile.get("recheck_mib", 0))
+                profile["observed_floor_mib"] = max(peak, profile.get("observed_floor_mib", 0))
         queue.save(state)
 
 
-def monitor(job, child):
+def monitor(job, child, args):
     recent = deque(maxlen=3)
-    util_sum = util_count = peak = samples = missed = 0
+    util_sum = util_count = peak = samples = gpu_samples = missed = 0
     while child.poll() is None:
         try:
             child.wait(timeout=SAMPLE)
@@ -91,17 +116,23 @@ def monitor(job, child):
             if gpu is None:
                 raise ValueError("device disappeared")
             owners, _ = queue.attribute(gpu, [job])
-            usage = queue.charge(owners.get(job["job"]))
-            if usage:
+            values = owners.get(job["job"], [])
+            if values:
+                gpu_samples += 1
+            observed = queue.observed(values)
+            peak = max(peak, observed)
+            if gpu["processes"] is None or None in values:
+                missed += 1
+            elif observed > 0:
                 samples += 1
-                peak = max(peak, usage)
             recent.append(gpu["util"])
             util_sum += gpu["util"]
             util_count += 1
             with queue.locked() as state:
                 row = current(state, job)
                 if row:
-                    row.update(peak_mib=peak, recent_util=round(sum(recent) / len(recent), 1))
+                    row.update(peak_mib=peak, gpu_samples=gpu_samples,
+                               recent_util=round(sum(recent) / len(recent), 1))
                     # A budget overrun prevents another admission on this card.
                     if peak > row["budget_mib"]:
                         row["exclusive"] = True
@@ -113,6 +144,11 @@ def monitor(job, child):
     result = dict(exit_code=child.returncode, seconds=round(time.time() - job["started"], 2),
                   peak_mib=peak or None, memory_samples=samples, missed=missed,
                   mean_device_util=round(util_sum / util_count, 1) if util_count else None)
+    if args.config:
+        try:
+            result["config_changed"] = profile_key(args.base_profile, args.config) != job["profile"]
+        except (OSError, ValueError):
+            result["config_changed"] = True
     finish(job, result)
     report(job=job["job"], state="exited", **result)
     return child.returncode
@@ -144,7 +180,9 @@ def run(args):
                     jobs.append(job)
                 else:
                     job = current(state, job)
-                sizing = queue.describe(state, args.profile, args.mib)
+                if profile_key(args.base_profile, args.config) != job["profile"]:
+                    raise ValueError("configuration changed while waiting; reassess before launch")
+                sizing = size_for(args, state)
                 plan = queue.decide(gpus, jobs, job, sizing)
                 if plan["decision"] == "infeasible":
                     raise ValueError("GPU budget plus safety reserve exceeds all eligible devices")
@@ -153,6 +191,7 @@ def run(args):
                 if plan["gpu"]:
                     # Reserve before spawn, keeping check, launch and PID registration serialized.
                     job.update(gpu=plan["gpu"], started=time.time(), exclusive=plan["exclusive"],
+                               rechecking=sizing.get("recheck_mib"), gpu_samples=0,
                                budget_mib=plan["budget_mib"] or 0)
                     queue.save(state)
                     env = dict(os.environ, CUDA_VISIBLE_DEVICES=job["gpu"])
@@ -173,7 +212,7 @@ def run(args):
         if child is None and job is not None:
             finish(job)
     report(job=job["job"], state="running", pid=child.pid, **plan)
-    return monitor(job, child)
+    return monitor(job, child, args)
 
 
 def label(value):
@@ -195,8 +234,10 @@ def main(argv=None):
     modes.add_parser("status", help="inspect cards and live jobs")
     history = modes.add_parser("history", allow_abbrev=False)
     history.add_argument("--profile", type=label)
+    history.add_argument("--config", type=Path)
     ingest = modes.add_parser("import", allow_abbrev=False, help="aggregate local peak receipts")
     ingest.add_argument("--profile", type=label, required=True)
+    ingest.add_argument("--config", type=Path)
     ingest.add_argument("--source", type=label, required=True)
     ingest.add_argument("--kind", choices=("allocated", "reserved", "process"), required=True)
     ingest.add_argument("--field", required=True)
@@ -205,6 +246,8 @@ def main(argv=None):
     for name in ("plan", "run"):
         mode = modes.add_parser(name, allow_abbrev=False)
         mode.add_argument("--profile", type=label, required=True)
+        mode.add_argument("--config", type=Path, help="include a local config fingerprint in the profile")
+        mode.add_argument("--reference", type=label, help="related profile for exclusive first-run sizing only")
         mode.add_argument("--mib", type=positive, help="minimum GPU memory budget")
         mode.add_argument("--ram-mib", type=positive, default=1024, help="host RAM budget")
         mode.add_argument("--gpu", default="auto", help="physical index, GPU UUID or auto")
@@ -215,6 +258,9 @@ def main(argv=None):
             mode.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     try:
+        if args.action != "status":
+            args.base_profile = args.profile
+            args.profile = profile_key(args.base_profile, args.config)
         if args.action == "run":
             return run(args)
         data = import_history(args) if args.action == "import" else inspect(args)
