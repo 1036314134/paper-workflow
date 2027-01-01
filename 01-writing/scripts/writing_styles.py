@@ -77,7 +77,13 @@ def load(path):
     return result
 
 
-def merge(current, validated):
+def merge(current, validated, accepted_kind=None):
+    if accepted_kind is not None:
+        known = {r["kind"] for r in current.values()} | {g["kind"] for g in guides()}
+        if accepted_kind == "*" or accepted_kind not in known:
+            raise ValueError("从认可稿学习时请指定稿件已选的已有个人风格")
+        if any(row["kind"] != accepted_kind for _, row in validated):
+            raise ValueError("认可稿的整批写法只能合并到所选风格，请另行确认其他范围")
     result = current.copy()
     changes = []
     for key, row in validated:
@@ -94,12 +100,12 @@ def merge(current, validated):
     return result, changes
 
 
-def update(path, incoming, apply):
+def update(path, incoming, apply, accepted_kind=None):
     if not isinstance(incoming, list) or not incoming:
         raise ValueError("请从标准输入提供非空 JSON 数组")
     validated = [(validate(row, incoming=True), row) for row in incoming]
     if not apply:
-        return merge(load(path), validated)[1]
+        return merge(load(path), validated, accepted_kind)[1]
     # Reserve a single staging file before reading the latest library.
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     staging = path.with_suffix(".json.tmp")
@@ -109,7 +115,7 @@ def update(path, incoming, apply):
         raise ValueError("有写入正在进行或存在未完成的临时文件，请核实后重试") from None
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            result, changes = merge(load(path), validated)
+            result, changes = merge(load(path), validated, accepted_kind)
             if changes:
                 json.dump(list(result.values()), stream, ensure_ascii=False, indent=2)
                 stream.write("\n")
@@ -185,6 +191,7 @@ def main():
             choose.add_argument("--" + field, required=True, choices=sorted(options))
     edit = commands.add_parser("merge", allow_abbrev=False, help="从标准输入预览合并，显式指定 --apply 时保存")
     edit.add_argument("--apply", action="store_true")
+    edit.add_argument("--accepted-kind", action="append", help="从认可稿学习时，将整批更新限定到已选的一个已有风格")
     args = parser.parse_args()
     if args.command == "resolve":
         if args.kind and len(args.kind) > 1:
@@ -193,8 +200,14 @@ def main():
         validate_kind(args.kind)
     path = library()
     if args.command == "merge":
+        kind = None
+        if args.accepted_kind:
+            if len(args.accepted_kind) != 1:
+                parser.error("一次只能指定一个 --accepted-kind")
+            kind = unicodedata.normalize("NFC", args.accepted_kind[0])
+            validate_kind(kind)
         incoming = parse_rules(sys.stdin.buffer.read().decode("utf-8-sig"))
-        output = update(path, incoming, args.apply)
+        output = update(path, incoming, args.apply, kind)
     else:
         rows = [*guides(), *load(path).values()]
         if args.command == "catalog":

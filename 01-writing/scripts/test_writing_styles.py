@@ -84,6 +84,39 @@ class WritingStyleTests(unittest.TestCase):
         self.assertEqual(self.resolve(section="abstract"), [])
         self.resolve(style="不存在", code=2)
 
+    def test_accepted_revision_refines_one_section_of_an_existing_guide(self):
+        guide = self.home / "01-writing/styles/empirical/MODULE.md"
+        guide.parent.mkdir(parents=True)
+        guide.write_text("# 实证研究\n", encoding="utf-8")
+        args = ("merge", "--accepted-kind", "empirical")
+        row = dict(RULE, language="zh")
+        preview = self.run_cli(*args, rows=[row])
+        self.assertFalse(self.library.exists())
+        self.assertEqual(self.run_cli(*args, "--apply", rows=[row]), preview)
+        revision = dict(row, rule="先说明要比较的能力，再交代比较条件。")
+        self.run_cli(*args, "--apply", rows=[dict(revision, replaces=row["rule"])])
+        self.assertEqual(self.resolve(language="zh")[1:], [revision])
+        self.assertEqual(self.resolve(language="zh", section="method"), self.resolve())
+        self.assertEqual(self.resolve(language="zh", kind="*"), [])
+        self.assertEqual(json.loads(self.run_cli(*args, "--apply", rows=[revision])), [])
+
+    def test_accepted_revision_rejects_mixed_or_unknown_kinds(self):
+        self.run_cli("merge", "--apply", rows=[RULE, dict(RULE, kind="other")])
+        before = self.library.read_bytes()
+        row = dict(RULE, focus="过渡", rule="用具体观察引出研究问题。")
+        args = ("merge", "--accepted-kind", "empirical")
+        for other in ("*", "other", "new"):
+            batch = [row, dict(row, kind=other)]
+            self.run_cli(*args, rows=batch, code=2)
+            self.run_cli(*args, "--apply", rows=batch, code=2)
+        for unknown in ("*", "new"):
+            self.run_cli("merge", "--accepted-kind", unknown, "--apply",
+                         rows=[dict(row, kind=unknown)], code=2)
+        self.run_cli(*args, "--accepted-kind", "other", "--apply", rows=[row], code=2)
+        self.assertEqual(self.library.read_bytes(), before)
+        self.run_cli(*args, "--apply", rows=[row])
+        self.assertEqual(self.resolve(), [RULE, row])
+
     def test_impact_and_appendix_keep_their_own_scopes(self):
         impact = dict(RULE, section="impact-statement", focus="用途", rule="交代预期用途。")
         appendix = dict(RULE, kind="*", section="appendix", focus="证明", rule="标明证明对应的命题。")
