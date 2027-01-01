@@ -41,7 +41,7 @@
 | `kind` | `*` 表示全局，或填一个风格名。名称区分大小写，以文字或数字开头，还可含空格、下划线和短横线。保留字 `unknown` 不可用 |
 | `style` | `default` 表示自动生效，其他名称是按需调用的个人偏好 |
 | `language` | `zh`、`en` 或 `*` |
-| `section` | `title`、`abstract`、`keywords`、`introduction`、`related-work`、`problem`、`method`、`synthesis`、`system`、`algorithm`、`theory`、`experiments`、`discussion`、`demo`、`conclusion`、`references`、`caption` 或 `*` |
+| `section` | `title`、`abstract`、`keywords`、`introduction`、`related-work`、`problem`、`method`、`synthesis`、`system`、`algorithm`、`theory`、`experiments`、`discussion`、`demo`、`conclusion`、`impact-statement`、`references`、`appendix`、`caption` 或 `*` |
 | `focus` | 可复用的侧重点，用于识别同一问题 |
 | `rule` | 用户的单行要求，最多 240 字。风格名、偏好名和侧重点各不超过 48 字 |
 

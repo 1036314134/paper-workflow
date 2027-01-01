@@ -84,6 +84,16 @@ class WritingStyleTests(unittest.TestCase):
         self.assertEqual(self.resolve(section="abstract"), [])
         self.resolve(style="不存在", code=2)
 
+    def test_impact_and_appendix_keep_their_own_scopes(self):
+        impact = dict(RULE, section="impact-statement", focus="用途", rule="交代预期用途。")
+        appendix = dict(RULE, kind="*", section="appendix", focus="证明", rule="标明证明对应的命题。")
+        self.run_cli("merge", "--apply", rows=[impact, appendix])
+        self.assertEqual(self.resolve(section="impact-statement"), [impact])
+        self.assertEqual(self.resolve(section="impact-statement", kind="*"), [])
+        self.assertEqual(self.resolve(section="appendix"), [appendix])
+        self.assertEqual(self.resolve(section="appendix", kind="*"), [appendix])
+        self.assertEqual(self.resolve(section="conclusion"), [])
+
     def test_general_writing_needs_no_genre(self):
         general = dict(RULE, kind="*", rule="用一句话提出研究问题。")
         survey = dict(RULE, kind="review", rule="指出文献之间的分歧。")

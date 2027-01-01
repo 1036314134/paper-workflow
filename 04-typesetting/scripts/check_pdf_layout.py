@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check a compiled manuscript using Poppler pdftotext -bbox-layout.
+"""Check a compiled manuscript using Poppler pdftotext and optional pdftoppm.
 
 Page numbers are 1-based PDF pages. Coordinates are PDF points from the top.
 Text-box yMax is a proxy for alignment, not a typographic baseline. Confirm
@@ -9,12 +9,14 @@ the last line's meaning, skipped blocks and visual whitespace on rendered pages.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import json
 import math
 import os
 from pathlib import Path
 import re
 import shutil
+from statistics import median
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -62,6 +64,56 @@ def strip_ns(xml_text: str) -> ET.Element:
 
 def line_text(line_el: ET.Element) -> str:
     return " ".join((w.text or "").strip() for w in line_el.findall("word") if (w.text or "").strip())
+
+
+def margin_lines(blocks, index, pw, ph, text_left, text_width, text_top, target, template):
+    """Identify furniture by position AND content. Keep in-column digits and real notes."""
+    excluded = {}
+    left = text_left if text_left is not None else .07 * pw
+    right = left + text_width if text_left is not None and text_width else .93 * pw
+    digits = {"left": [], "right": []}
+    notes = []
+    for block in blocks:
+        lines = block.findall("line")
+        for line in lines:
+            x0, x1, y0, y1 = (float(line.get(k)) for k in ("xMin", "xMax", "yMin", "yMax"))
+            text = line_text(line)
+            if text_top is not None and y1 < text_top:
+                excluded[line] = "above_text"
+            elif (len(lines) == 1 and y0 > .90 * ph and (target is None or y0 > target)
+                  and abs((x0 + x1 - pw) / 2) < .035 * pw
+                  and text.strip(" -–—") == str(index)):
+                excluded[line] = "page_number"
+            elif re.fullmatch(r"[0-9]{1,6}", text) and (x1 < left or x0 > right):
+                digits["left" if x1 < left else "right"].append((y0, int(text), line))
+            elif template == "icml" and index == 1 and x1 < pw / 2 and y0 > .75 * ph:
+                notes.append(line)
+    for group in digits.values():
+        group.sort(key=lambda item: item[0])
+        if len(group) < 5:
+            continue
+        step = (group[-1][0] - group[0][0]) / (len(group) - 1)
+        if step > 0 and all(b[1] == a[1] + 1 and abs(b[0] - a[0] - step) < 1
+                            for a, b in zip(group, group[1:])):
+            excluded.update((line, "line_number") for _, _, line in group)
+    # Match only the anonymous template strings. A nearby real footnote stays eligible.
+    notice = " ".join(line_text(line) for line in notes)
+    if ("Anonymous Institution" in notice and "Anonymous Author" in notice
+            and "Under review" in notice and "ICML" in notice):
+        for line in notes:
+            text = line_text(line)
+            if text.startswith(("Anonymous Institution,", "Anonymous Country. Correspondence",
+                                "<anon.email@domain.com>", "Preliminary work. Under review",
+                                "on Machine Learning (ICML). Do not distribute.")):
+                excluded[line] = "anonymous_notice"
+            if text.startswith("Anonymous Institution,"):
+                # Poppler may split the raised affiliation number into a separate block.
+                x, y = float(line.get("xMin")), float(line.get("yMin"))
+                for marker in notes:
+                    if (line_text(marker) == "1" and 0 <= x - float(marker.get("xMax")) <= 2
+                            and float(marker.get("yMin")) < y < float(marker.get("yMax")) < float(line.get("yMax"))):
+                        excluded[marker] = "anonymous_marker"
+    return excluded
 
 
 def infer_columns(blocks: list[ET.Element], page_width: float) -> tuple[str, tuple[float, float], tuple[float, float] | None]:
@@ -166,16 +218,29 @@ def paragraph_tails(vlines: list[dict], width: float, page: int, min_ratio: floa
     if not is_prose_paragraph(vlines, width):
         return []
     x_left = min(line["xMin"] for line in vlines)
-    starts = [0] + [
-        i for i, line in enumerate(vlines[1:], 1)
-        if line["xMin"] - x_left > 6.5 and not line["text"].startswith("(")
-    ]
+    # Poppler can put several numbered items in one block. Continuation lines
+    # share a hanging indent and must not start a fresh paragraph each time.
+    label = re.compile(r"^(?:\((?:[0-9]+|[ivx]+|[a-z])\)|[0-9]+[.)]|[•▪◦])\s+", re.I)
+    hanging = label.match(vlines[0]["text"]) and vlines[1]["xMin"] - x_left > 6.5
+    if hanging:
+        starts = [i for i, line in enumerate(vlines)
+                  if line["xMin"] - x_left < 3 and label.match(line["text"])]
+    else:
+        starts = [0] + [
+            i for i, line in enumerate(vlines[1:], 1)
+            if line["xMin"] - x_left > 6.5 and not line["text"].startswith("(")
+        ]
     result = []
     for start, stop in zip(starts, starts[1:] + [len(vlines)]):
         if stop - start < 2:
             continue
         last = vlines[stop - 1]
-        ratio = (last["xMax"] - last["xMin"]) / width
+        effective = width
+        if hanging:
+            indent = median(line["xMin"] for line in vlines[start + 1:stop]) - x_left
+            if 0 < indent < width:
+                effective -= indent
+        ratio = (last["xMax"] - last["xMin"]) / effective
         # Poppler often groups an entire CJK line into one token. Mixed lines
         # stay subject to the width test but not the English token heuristic.
         english = None
@@ -184,7 +249,7 @@ def paragraph_tails(vlines: list[dict], width: float, page: int, min_ratio: floa
         by_words = english is not None and 0 < english < min_last_line_words
         result.append({
             "page": page, "yMin": round(last["yMin"], 1), "ratio": round(ratio, 4),
-            "reference_width_pt": round(width, 2), "word_count": len(last["words"]),
+            "reference_width_pt": round(effective, 2), "word_count": len(last["words"]),
             "last_line_text": last["text"][:90], "para_opening": vlines[start]["text"][:70],
             "english_word_count": english, "short_by_words": by_words,
             "short_by_width": ratio < min_ratio, "short": ratio < min_ratio or by_words,
@@ -205,11 +270,15 @@ def page_geometry(blocks, page_width, columns, column_width, text_width):
 
 
 def inspect_page(page_el, index, min_ratio, columns, column_width, text_width, end_column, end_y,
-                 min_last_line_words=0):
+                 min_last_line_words=0, *, text_left=None, text_top=None, target=None, template=None):
     pw, ph = float(page_el.attrib["width"]), float(page_el.attrib["height"])
     blocks = page_el.findall(".//block")
     mode, widths = page_geometry(blocks, pw, columns, column_width, text_width)
+    excluded = margin_lines(blocks, index, pw, ph, text_left, text_width, text_top, target, template)
     double = mode == "two-column"
+    abstract = None
+    if template == "icml" and index == 1 and double and text_left is not None:
+        abstract = icml_abstract_bounds(page_el, text_left, text_left + widths["left"])
     last_side = end_column or ("right" if double else "single")
     bottom = None
     by_side = {}
@@ -233,7 +302,7 @@ def inspect_page(page_el, index, min_ratio, columns, column_width, text_width, e
             if not txt:
                 continue
             y_min, y_max = float(ln.attrib["yMin"]), float(ln.attrib["yMax"])
-            if y_min > ph - 50 and re.fullmatch(r"[-–—\s]*\d+[-–—\s]*", txt):
+            if ln in excluded:
                 continue
             # Stop before later references on the same page. In two-column reading
             # order the preceding left column may legitimately run lower.
@@ -251,8 +320,15 @@ def inspect_page(page_el, index, min_ratio, columns, column_width, text_width, e
         if not lines:
             continue
         n_text_blocks += 1
-        measured = paragraph_tails(merge_visual_lines(lines), widths[side], index, min_ratio,
-                                   min_last_line_words)
+        visual = merge_visual_lines(lines)
+        width = widths[side]
+        if (abstract and side == "left" and len(visual) > 1
+                and abstract[0] <= visual[0]["yMin"] and visual[-1]["yMax"] <= abstract[1]):
+            # ICML sets its abstract in a symmetrically inset quote.
+            inset = median(line["xMin"] for line in visual) - text_left
+            if 0 < inset < width / 4:
+                width -= 2 * inset
+        measured = paragraph_tails(visual, width, index, min_ratio, min_last_line_words)
         n_skipped += int(not measured)
         tails.extend(measured)
     summary = {
@@ -260,6 +336,7 @@ def inspect_page(page_el, index, min_ratio, columns, column_width, text_width, e
         "widths_pt": widths, "text_blocks": n_text_blocks, "unmeasured_blocks": n_skipped,
         "measured_paragraphs": len(tails), "end_column": last_side,
         "end_line": by_side.get(last_side),
+        "excluded_lines": dict(Counter(excluded.values())),
     }
     if double:
         summary.update(left_bottom=by_side.get("left"), right_bottom=by_side.get("right"))
@@ -274,7 +351,8 @@ def audit_pages(pages, expected_pages, min_ratio, *, scope="total", max_pages=No
                 body_end_page=None, body_end_column=None, body_end_y=None, columns=None,
                 column_width=None, text_width=None, target_bottom_y=None,
                 bottom_tolerance=2.5, max_column_delta=None,
-                min_last_line_words=0, fail_em_dash=False):
+                min_last_line_words=0, fail_em_dash=False, text_left=None, text_top=None,
+                template=None):
     total = len(pages)
     if total == 0:
         raise ValueError("No PDF pages returned by pdftotext -bbox-layout.")
@@ -303,7 +381,8 @@ def audit_pages(pages, expected_pages, min_ratio, *, scope="total", max_pages=No
         info, measured, hits = inspect_page(
             page, i, min_ratio, columns, column_width, text_width,
             body_end_column if last else None, body_end_y if last else None,
-            min_last_line_words,
+            min_last_line_words, text_left=text_left, text_top=text_top, target=target_bottom_y,
+            template=template,
         )
         summaries.append(info)
         tails.extend(measured)
@@ -373,14 +452,119 @@ def audit_pages(pages, expected_pages, min_ratio, *, scope="total", max_pages=No
     }
 
 
-def analyze_pdf(pdf_path: Path, expected_pages: int | None, min_ratio: float, **options) -> dict:
+def render_gray(exe, path, number, width, height):
+    """Render one page in memory at two pixels per PDF point, including vector artwork."""
+    proc = subprocess.run([exe, "-gray", "-singlefile", "-r", "144", "-f", str(number),
+                           "-l", str(number), str(path.resolve())], capture_output=True, timeout=60)
+    header = re.match(rb"P5\s+(\d+)\s+(\d+)\s+255\r?\n", proc.stdout)
+    if proc.returncode or not header:
+        raise RuntimeError("pdftoppm did not return a grayscale PGM page")
+    w, h = map(int, header.groups())
+    pixels = proc.stdout[header.end():]
+    if len(pixels) != w * h or abs(w - width * 2) > 1 or abs(h - height * 2) > 1:
+        raise RuntimeError("rendered size differs from text geometry")
+    return pixels, w
+
+
+def blank_runs(pixels, stride, left, right, top, bottom):
+    """Yield continuous white strips, including empty columns and both boundaries."""
+    x0, x1 = round(left * 2), round(right * 2)
+    first, stop = round(top * 2), round(bottom * 2)
+    if x1 <= x0 or stop <= first:
+        raise ValueError("Empty column crop. Verify the text bounds and body end.")
+    start = first
+    for y in range(first, stop):
+        offset = y * stride
+        if min(pixels[offset + x0:offset + x1]) < 200:
+            if y > start:
+                yield start / 2, y / 2
+            start = y + 1
+    if start < stop:
+        yield start / 2, stop / 2
+
+
+def icml_abstract_bounds(page, left, right):
+    """Find the inset text between the abstract heading and the first section."""
+    start = None
+    for line in sorted(page.findall(".//line"), key=lambda ln: float(ln.get("yMin"))):
+        if float(line.get("xMin")) < left - 1 or float(line.get("xMax")) > right + 1:
+            continue
+        text = line_text(line).casefold()
+        if text == "abstract":
+            start = float(line.get("yMax"))
+        elif start is not None and re.fullmatch(r"1\.?\s+introduction", text):
+            return start, float(line.get("yMin"))
+    return None
+
+
+def check_whitespace(report, pages, pdf_path, extractor, *, limit, pitch, first_page_top,
+                     text_left, text_top, target_bottom_y, template=None, **_):
+    renderer = shutil.which("pdftoppm", path=str(Path(extractor).parent)) or shutil.which("pdftoppm")
+    report.update(max_blank_lines=limit, line_pitch_pt=pitch, blank_gap_count=0,
+                  pdftoppm_binary=renderer)
+    if not renderer:
+        report["unknown_checks"].append("Missing pdftoppm. Cannot measure visible whitespace.")
+        return
+    for page, info in zip(pages, report["pages"]):
+        number = info["page"]
+        pw, ph = float(page.get("width")), float(page.get("height"))
+        top = first_page_top if number == 1 and first_page_top is not None else text_top
+        widths = info["widths_pt"]
+        if "wide" in widths:
+            spans = {"left": (text_left, text_left + widths["left"]),
+                     "right": (text_left + widths["wide"] - widths["right"], text_left + widths["wide"])}
+        else:
+            spans = {"single": (text_left, text_left + widths["single"])}
+        if not top < target_bottom_y <= ph or any(not 0 <= a < b <= pw for a, b in spans.values()):
+            raise ValueError(f"Page {number}: invalid text bounds. Check the template measurements.")
+        try:
+            pixels, stride = render_gray(renderer, pdf_path, number, pw, ph)
+        except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
+            report["unknown_checks"].append(f"Page {number}: whitespace not measured ({exc}).")
+            continue
+        info.update(blank_gaps=[], template_spaces=[], inspected_bounds_pt={})
+        for side, (left, right) in spans.items():
+            bottom = target_bottom_y
+            if number == report["checked_pages"]:
+                if side == "right" and info["end_column"] == "left":
+                    continue
+                if side == info["end_column"] and report["body_end_y"] is not None:
+                    bottom = min(bottom, report["body_end_y"])
+            info["inspected_bounds_pt"][side] = [left, top, right, bottom]
+            abstract = None
+            if template == "icml" and number == 1 and side == "left":
+                abstract = icml_abstract_bounds(page, left, right)
+            for start, end in blank_runs(pixels, stride, left, right, top, bottom):
+                # Round the threshold up to the next raster row, not a whole text line.
+                height = end - start
+                if height * 2 <= math.ceil(limit * pitch * 2):
+                    continue
+                kind = "bottom" if abs(end - bottom) <= .25 else "top" if abs(start - top) <= .25 else "internal"
+                gap = dict(column=side, position=kind, yMin=start, yMax=end, height_pt=height,
+                           lines=round(height / pitch, 3))
+                if abstract and abs(end - abstract[1]) <= 1 and height - .12 * 72 <= limit * pitch:
+                    info["template_spaces"].append(dict(gap, reason="ICML abstract skip", reserved_pt=8.64))
+                    continue
+                info["blank_gaps"].append(gap)
+                report["blank_gap_count"] += 1
+                report["failures"].append(f"Page {number} {side}: {kind} blank {start:g} to {end:g} pt "
+                                          f"({height / pitch:.2f} lines, limit {limit:g}).")
+
+
+def analyze_pdf(pdf_path: Path, expected_pages: int | None, min_ratio: float, *,
+                max_blank_lines=None, line_pitch=None, first_page_top=None, **options) -> dict:
     exe = find_poppler_pdftotext()
     proc = subprocess.run([exe, "-bbox-layout", str(pdf_path.resolve()), "-"],
                           capture_output=True, text=True, encoding="utf-8", errors="replace")
     if proc.returncode:
         raise RuntimeError(f"pdftotext failed ({proc.returncode}): {proc.stderr.strip()[:500]}")
     root = strip_ns(proc.stdout)
-    report = audit_pages(root.findall(".//doc/page"), expected_pages, min_ratio, **options)
+    pages = root.findall(".//doc/page")
+    report = audit_pages(pages, expected_pages, min_ratio, **options)
+    if max_blank_lines is not None:
+        check_whitespace(report, pages, pdf_path, exe, limit=max_blank_lines, pitch=line_pitch,
+                         first_page_top=first_page_top, **options)
+        report["status"] = "fail" if report["failures"] else "unknown" if report["unknown_checks"] else "pass"
     return {"pdf": str(pdf_path), "pdftotext_binary": exe, **report}
 
 
@@ -395,6 +579,11 @@ def print_report(report):
         print(f"Column bottom delta: {final.get('column_bottom_delta_pt')} pt")
     if "bottom_gaps_pt" in final:
         print(f"Signed gaps to target (pt): {final['bottom_gaps_pt']}")
+    if "max_blank_lines" in report:
+        print(f"Blank runs over {report['max_blank_lines']:g} lines: {report['blank_gap_count']}")
+        for page in report["pages"]:
+            for space in page.get("template_spaces", []):
+                print(f"  p.{page['page']} verify template space: {space}")
     skipped = sum(p["unmeasured_blocks"] for p in report["pages"])
     print(f"Measured paragraphs: {report['measured_paragraphs']}; text blocks without measurements: {skipped}")
     for item in report["short_last_lines"]:
@@ -422,13 +611,21 @@ def main() -> int:
     parser.add_argument("--columns", type=int, choices=(1, 2), help="Template column count, otherwise inferred")
     parser.add_argument("--column-width", type=float, help="Effective width of a single column in PDF points")
     parser.add_argument("--text-width", type=float, help="Effective width of full-width text in PDF points")
+    parser.add_argument("--template", choices=("icml",), help="Recognize ICML anonymous notice and abstract skip")
+    parser.add_argument("--final-layout", action="store_true",
+                        help="Check exact length, alignment, tails (0.50 and 4 words) and blank runs (2 lines)")
+    parser.add_argument("--max-blank-lines", type=float, help="Maximum continuous whitespace in body line pitches")
+    parser.add_argument("--line-pitch", type=float, help="Measured normal body baseline distance in PDF points")
+    parser.add_argument("--text-left", type=float, help="Left edge of the text area, from the left of the page")
+    parser.add_argument("--text-top", type=float, help="Top edge of the text area, excluding running headers")
+    parser.add_argument("--first-page-top", type=float, help="Start first-page scan below a reserved title block")
     parser.add_argument("--target-bottom-y", type=float, help="Template target yMax measured from the top")
     parser.add_argument("--bottom-tolerance", type=float, default=2.5, help="Allowed absolute bottom gap (pt)")
     parser.add_argument("--max-column-delta", type=float, help="Column difference limit in pt (2.5 with target bottom, otherwise off)")
-    parser.add_argument("--min-last-line-ratio", type=float, default=0.0, dest="min_ratio",
-                        help="Minimum ending width / effective width (default: off)")
-    parser.add_argument("--min-last-line-words", type=int, default=0,
-                        help="Minimum English word count on a paragraph end (default: off)")
+    parser.add_argument("--min-last-line-ratio", type=float, dest="min_ratio",
+                        help="Minimum ending width / effective width (0.50 in final mode, otherwise off)")
+    parser.add_argument("--min-last-line-words", type=int,
+                        help="Minimum English word count on a paragraph end (4 in final mode, otherwise off)")
     parser.add_argument("--fail-em-dash", action="store_true",
                         help="Treat extracted em dash candidates as failures (default: report only)")
     parser.add_argument("--json", action="store_true", help="Emit report including per-paragraph measurements")
@@ -436,12 +633,23 @@ def main() -> int:
     args = parser.parse_args()
     if not args.pdf.is_file():
         parser.error(f"PDF not found: {args.pdf}")
+    final = args.final_layout
+    if final and args.expected_pages is None:
+        parser.error("--final-layout requires --expected-pages. Use --max-pages alone for a page limit.")
+    if final and args.max_blank_lines is None:
+        args.max_blank_lines = 2
+    if args.min_ratio is None:
+        args.min_ratio = .5 if final else 0.
+    if args.min_last_line_words is None:
+        args.min_last_line_words = 4 if final else 0
     for name in ("expected_pages", "max_pages", "body_end_page", "body_end_y", "column_width", "text_width",
-                 "target_bottom_y", "bottom_tolerance", "max_column_delta", "min_ratio"):
+                 "target_bottom_y", "bottom_tolerance", "max_column_delta", "min_ratio", "max_blank_lines",
+                 "line_pitch", "text_left", "text_top", "first_page_top"):
         val = getattr(args, name)
         if val is None:
             continue
-        allow_zero = name in ("bottom_tolerance", "max_column_delta", "min_ratio")
+        allow_zero = name in ("bottom_tolerance", "max_column_delta", "min_ratio", "text_left", "text_top",
+                              "first_page_top")
         if not math.isfinite(val) or val < 0 or (not allow_zero and val == 0):
             parser.error(f"Invalid value for {name}: {val}")
     if args.min_ratio > 1:
@@ -450,8 +658,19 @@ def main() -> int:
         parser.error("--min-last-line-words must be nonnegative.")
     if args.column_width and args.text_width and args.column_width > args.text_width:
         parser.error("--column-width cannot exceed --text-width.")
+    if args.max_blank_lines is not None:
+        required = ["columns", "text_width", "text_left", "text_top", "target_bottom_y", "line_pitch"]
+        if args.columns == 2:
+            required.append("column_width")
+        missing = ["--" + key.replace("_", "-") for key in required if getattr(args, key) is None]
+        if missing:
+            parser.error("Blank checks require measured template geometry: " + ", ".join(missing))
+        if args.columns == 2 and 2 * args.column_width > args.text_width:
+            parser.error("Two columns cannot exceed --text-width.")
+        if args.first_page_top is not None and args.first_page_top < args.text_top:
+            parser.error("--first-page-top cannot precede --text-top.")
     try:
-        report = analyze_pdf(**{k: v for k, v in vars(args).items() if k not in {"json", "strict", "pdf"}},
+        report = analyze_pdf(**{k: v for k, v in vars(args).items() if k not in {"json", "strict", "pdf", "final_layout"}},
                              pdf_path=args.pdf)
     except (ET.ParseError, OSError, ValueError, RuntimeError, KeyError, subprocess.SubprocessError) as exc:
         print(f"PDF layout check error: {exc}", file=sys.stderr)
@@ -464,4 +683,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # Preserve manuscript glyphs in redirected output even on legacy Windows code pages.
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
     raise SystemExit(main())

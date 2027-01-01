@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from library_paths import home, local
 
 SECTIONS = set(("* title abstract keywords introduction related-work problem method synthesis system "
-                "algorithm theory experiments discussion demo conclusion references caption").split())
+                "algorithm theory experiments discussion demo conclusion impact-statement references appendix caption").split())
 SCOPES = {"language": {"en", "zh", "*"}, "kind": None, "section": SECTIONS}
 KEY = ("style", *SCOPES, "focus")
 FIELDS = {*KEY, "rule"}

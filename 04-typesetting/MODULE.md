@@ -18,7 +18,7 @@
 
 ### 1. 段落末行至少占有效行宽的 50%
 
-逐段检查摘要、关键词、各级正文段落、挑战与贡献等列表条目、系统模块和演示步骤说明，以及独立公式前后的分句文本块。按实际排版宽度计算，双栏正文以单栏有效宽度 `\columnwidth` 为准，单栏或跨栏正文按相应版心宽度 `\textwidth` 核对。段落最后一行不得只剩 1 至 3 个英文单词、寥寥几个汉字、标点或括号。
+逐段检查摘要、关键词、各级正文段落、挑战与贡献等列表条目、系统模块和演示步骤说明，以及独立公式前后的分句文本块。按实际排版宽度计算，双栏正文以单栏有效宽度 `\columnwidth` 为准，单栏或跨栏正文按相应版心宽度 `\textwidth` 核对。内缩摘要扣除两侧缩进，悬挂缩进的列表按续行可用宽度逐项核对。段落最后一行不得只剩 1 至 3 个英文单词、寥寥几个汉字、标点或括号。
 
 在允许修改文字的范围内，可删减冗余修饰或合并重复短句，使段落自然回缩一行。也可根据已有证据补足机制条件、边界判据、系统交互细节或实测对比观察，让末行达到要求。不得生硬拉大字词间距或填充空话。若只能检查版面，指出具体位置和可行改法。
 
@@ -29,24 +29,24 @@
 - **只计正文**　若参考文献与致谢均不计入正文页数，第 N 页最后一栏的末行应为正文的实际结尾，通常是结论末段的最后一行。双栏稿检查右栏，单栏稿检查页底。
 - **计入参考文献或致谢**　若要求全稿共 N 页，以实际计入的最后一项为准。例如 4 页演示论文含参考文献，文献排在最后时，最后一条文献的末行应在第 4 页最后一栏底部。若致谢位于最后，则以致谢末段为准。
 
-双栏稿的两栏都应接近模板目标底线，并核对左右栏末行高度差。落底和栏差通常各允许 2.5 pt 的偏差。正文与文献字号不同、上下标或跨栏图件影响文字框边界时，须回到实际页面判断。
+双栏稿的两栏都应接近模板目标底线，并核对左右栏末行高度差。落底和栏差通常各允许 2.5 pt 的偏差。用同一模板正常排满的正文栏校准底线与行距。有边栏行号时，按[行号与正文基线](references/layout-troubleshooting.md#行号与正文基线)核对正文行与边栏的相对位置。正文与文献字号不同、上下标或跨栏图件影响文字框边界时，须回到实际页面判断。
 
-### 3. 消除不合理的大块留白
+### 3. 逐页逐栏检查连续留白，默认不超过两行
 
-1. 按[模板排障](references/layout-troubleshooting.md)对照未改动的官方模板，检查标题和作者块、脚注、浮动体位置、强制换页、公式与列表间距。保留模板要求的预留区域。
+1. 逐页检查计页范围内每一栏的栏顶、栏中和栏底，包括非末页、跨栏图表两侧及浮动体、公式、列表、脚注前后。按正常正文的相邻基线距离折算连续空白，恰好两行可接受。对超限位置记录页、栏、起止坐标和等效行数。按[模板排障](references/layout-troubleshooting.md)确认并保留模板规定的标题区、匿名说明及其他固定间距，单列依据。末页还须独立满足落底和栏差要求。
 2. 核对[图件](../02-figures/MODULE.md)的实际边界，去除导出件多余白边，按单栏或通栏版心调整图幅和图内字号。通栏图可从 `0.94\textwidth` 到 `0.98\textwidth` 试排。仅在模板允许时调整浮动体、题注、独立公式和列表间距。检查[表格与算法](references/tables-and-algorithms.md)的分组、列宽、引用位置与断行，避免单字符、单位或公式编号单独占行。不得擅改模板页边距、基准字号或行距。
-3. 图幅与间距调整后仍有空余时，只在编辑范围内补充相邻段落确实缺少且有依据的技术机制、边界条件、工程细节或实验规律。无法合规满足目标时，说明具体页、栏、剩余空间和限制，不靠重复叙述、虚构结果或改动论点凑页。
+3. 仍有空余时，先判断相邻段落少解释了什么。在编辑范围内补足机制如何起效、适用条件、受控比较中保持一致的因素或证据能解释的实验现象。让文字自然换行，必要时补到下一条正常基线。无法合规满足时，说明具体页、栏、剩余空间和限制，不靠重复叙述、虚构原因或改动论点凑页。
 
 ## 每次定稿的验证步骤
 
 1. 核对本轮目标和计页范围。用最新源稿、模板、图件和文献，在项目指定构建目录按现有引擎与文献工具完整编译。确保使用更新后的图件，仅处理确认属于本轮且可再生成的失效缓存。检查编译错误、未定义引用、缺字、缺图和 `Overfull \hbox` 等警告。
-2. 查看最新渲染，识别正文末行、栏数和有效版心。按下文方法只对纳入本轮检查的 PDF 运行只读脚本，核对所有计入页。页数、坐标和文件名均需重新确认，不能沿用上次检查的结论。
+2. 查看最新渲染，识别正文末行、栏数和有效版心。按下文方法对本轮定稿的 PDF 使用 `--final-layout`，核对所有计入页。将脚本返回的末行文字与源稿最后一句逐字核对。正文以结论收尾时，核实结论末句结束在目标页最后一栏的最后一条可用正文行，不能把页码、行号、脚注、影响声明或文献当成结论。每次重编后重新确认页数、坐标和文件名。
 3. 逐页查看定稿全文，尤其检查段尾、栏底、图表、公式、脚注、页面交界及大块留白。任何影响分页的修改都需重新编译并全量复核。脚本通过也不能替代目检。分别说明实测结果、人工确认项、未能验证的页面及原因。
 4. 核对交付版本与编辑范围。按委托同步译稿，遵循项目原有归档方式。已采用[双仓模板](../03-workspace/MODULE.md)时，按相应配置处理[投稿目录](../03-workspace/references/submissions.md)和版本。保留已有修改，提交另按用户授权执行。
 
 ## PDF 自动检查
 
-[check_pdf_layout.py](scripts/check_pdf_layout.py) 使用 Python 3.11+ 和支持 `-bbox-layout` 的 `pdftotext`，在 PATH 中查找可执行文件。缺少依赖时说明限制，并继续可做的人工检查。脚本按显式参数启用检查，单独使用 `--strict` 只改变退出状态。以下示例从技能根目录运行，文件名、页数、坐标和栏宽须按具体稿件替换。
+[check_pdf_layout.py](scripts/check_pdf_layout.py) 使用 Python 3.11+ 和支持 `-bbox-layout` 的 `pdftotext`。测留白还需 Poppler 的 `pdftoppm`。缺少依赖时说明限制，并继续可做的人工检查。脚本按显式参数启用检查，单独使用 `--strict` 只改变退出状态。以下示例从技能根目录运行，文件名、页数、坐标、栏宽和行距须按具体稿件替换。
 
 只核对全稿不超过 8 页时，仅传上限。
 
@@ -60,20 +60,22 @@ python -B 04-typesetting/scripts/check_pdf_layout.py paper.pdf --max-pages 8 --s
 python -B 04-typesetting/scripts/check_pdf_layout.py article.pdf --scope body --body-end-page 6 --body-end-column right --body-end-y 689.2 --max-pages 8 --columns 2 --column-width 240 --min-last-line-ratio 0.4 --strict --json
 ~~~
 
-正式定稿的两种计页示例分别为正文恰好 12 页、全稿含文献恰好 4 页。第一例假定正文实际止于第 12 页右栏，后续文献另起一页。
+正式定稿使用 `--final-layout`，同时检查精确页数、落底、双栏栏差、段尾和逐栏留白。第一例假设正文实际止于第 12 页右栏，文献另起一页，首页标题区延伸到距页顶 160 点。第二例为全稿含文献恰好 4 页。
 
 ~~~sh
-python -B 04-typesetting/scripts/check_pdf_layout.py full-paper.pdf --scope body --body-end-page 12 --body-end-column right --expected-pages 12 --columns 2 --column-width 240 --text-width 498 --target-bottom-y 710 --bottom-tolerance 2.5 --max-column-delta 2.5 --min-last-line-ratio 0.50 --min-last-line-words 4 --fail-em-dash --strict --json
+python -B 04-typesetting/scripts/check_pdf_layout.py full-paper.pdf --final-layout --scope body --body-end-page 12 --body-end-column right --expected-pages 12 --columns 2 --column-width 240 --text-width 498 --text-left 57 --text-top 70 --first-page-top 160 --line-pitch 12 --target-bottom-y 710 --fail-em-dash --strict --json
 
-python -B 04-typesetting/scripts/check_pdf_layout.py demo.pdf --scope total --expected-pages 4 --columns 2 --column-width 240 --text-width 498 --target-bottom-y 710 --bottom-tolerance 2.5 --max-column-delta 2.5 --min-last-line-ratio 0.50 --min-last-line-words 4 --fail-em-dash --strict --json
+python -B 04-typesetting/scripts/check_pdf_layout.py demo.pdf --final-layout --scope total --expected-pages 4 --columns 2 --column-width 240 --text-width 498 --text-left 57 --text-top 70 --line-pitch 12 --target-bottom-y 710 --fail-em-dash --strict --json
 ~~~
 
 ### 设定参数与解释结果
 
 - **计页范围**　`--max-pages` 检查上限，`--expected-pages` 检查精确页数，二者互斥。默认 `--scope total` 覆盖整份 PDF。`--scope body` 从物理第 1 页计到实测 `--body-end-page`，不可将页数限额当成实测结束页。正文和文献同页时用 `--body-end-column single|left|right` 与 `--body-end-y` 指明正文末行，核对返回的末行文字。坐标取 `pdftotext -bbox-layout` 中对应行的 `yMax`，单位为 PDF 点（1/72 英寸），自页顶向下。省略坐标时脚本会继续计入该栏后面的内容。脚本不会推断结论结束位置，封面不计页、非连续计页、复杂跨栏或页脚干扰等情况需人工核对。
-- **版心和段尾**　`--columns 1|2`、`--column-width` 和 `--text-width` 指定栏数、单栏和通栏宽度，省略时按文本块估计，优先采用模板实测值。`--min-last-line-ratio` 范围为 0 到 1，分母为有效栏宽。`--min-last-line-words N` 可单独筛查不足 N 个英文词的段尾。按含拉丁字母的文本标记估算词数，含汉字的行跳过词数判据。两项默认关闭。严格定稿时显式传入 `--min-last-line-ratio 0.50 --min-last-line-words 4`，命中任一判据均提示短尾行。
+- **版心和段尾**　`--columns 1|2`、`--column-width` 和 `--text-width` 指定栏数、单栏和通栏宽度。仅测段尾时省略宽度可由文本块估计。`--min-last-line-ratio` 范围为 0 到 1，分母为有效栏宽。`--min-last-line-words N` 按含拉丁字母的标记估算词数，含汉字的行跳过词数判据。定稿模式默认分别为 0.50 和 4，命中任一判据均提示短尾行。其他模式默认关闭。
+- **连续留白**　定稿模式默认 `--max-blank-lines 2`，也可显式指定。提供实测的栏数、通栏宽度、双栏时的单栏宽度、版心左缘 `--text-left`、上缘 `--text-top`、满栏底线 `--target-bottom-y` 和正文基线间距 `--line-pitch`。固定标题区另用 `--first-page-top` 指明首栏正文起始高度，首页两栏共用，标题区需目检。脚本按每点两像素扫描各栏渲染图，计入矢量图等非文字内容，阈值向上取整至一个像素的精度。查阅各页的 `inspected_bounds_pt` 和 `blank_gaps`。共享末页只扫到指定的正文边界。版心跨页变化、浮动体内部空白、细线或底色遮盖的空白需另看原页。
+- **模板元素**　检查 `excluded_lines` 中的页码、页眉区和版心外连续行号。仅在核实模板匹配后加 `--template icml`，以识别首页匿名脚注、测量内缩摘要，并单列摘要至引言之间包含模板固定 0.12 英寸间距的临界空白。核对 `template_spaces` 和实际样式文件，勿将普通脚注、正文数字或任意章节间空白豁免。匿名说明仍占据实际版面。
 - **标点**　`--fail-em-dash` 将提取到的破折号候选列入失败项，默认仅报告。逐项核对数学符号、引文及模板自动生成的文字。
 - **栏底和栏差**　`--target-bottom-y` 开启末页落底检查。按同模板、同字号的标准满栏页末行文字框底端校准，不从待检尾行反推目标值。`--bottom-tolerance` 默认 2.5 点。双栏落底时还检查两栏高度差，容差默认 2.5 点。也可单独设置 `--max-column-delta` 检查最后一页双栏对齐。文字框边界只能近似反映基线。
-- **退出状态与覆盖范围**　正常报告模式下返回 0 仅表示执行完成。`--strict` 仅按启用的条件判定，存在失败或无法判断的项目返回 1。参数、PDF 或依赖错误返回 2。`--json` 报告中的 `failures` 和 `unknown_checks` 要分别核对，注意缺少文本层、无可测段落或栏数不明等情况。`pages` 仅含计入页，`paragraphs` 仅含可识别的多行正文段。单行段、图表、公式、文献、跨栏及未测区域须看渲染。报告可能包含文稿摘录和本地文件名，只在用户指定的范围内保存或分享。
+- **退出状态与覆盖范围**　正常报告模式下返回 0 仅表示执行完成。`--strict` 仅按启用的条件判定，存在失败或无法判断的项目返回 1。参数、PDF 或文本提取错误返回 2。按 UTF-8 读取 `--json`，分别核对 `failures` 和 `unknown_checks`。缺少渲染器、没有可测段落或栏数不明等情况均需复核。`pages` 仅含计入页，`paragraphs` 仅含可识别的多行正文段。单行段、图表、公式、文献、跨栏及未测区域须看渲染。报告可能包含文稿摘录和本地文件名，只在用户指定的范围内保存或分享。
 
-在本模块目录运行 `python -B -m unittest discover -s scripts -p test_check_pdf_layout.py -v`。测试只使用临时合成 PDF。缺少支持所需参数的 `pdftotext` 时，涉及实际 PDF 的用例会跳过。
+在本模块目录运行 `python -B -m unittest discover -s scripts -p test_check_pdf_layout.py -v`。测试使用合成页面。缺少对应的 Poppler 工具时，依赖该工具的用例会跳过。
